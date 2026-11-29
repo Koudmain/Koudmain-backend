@@ -23,7 +23,7 @@ import { UserRole } from '@/modules/users/models/user.model';
 
 @ApiTags('Application')
 @ApiBearerAuth()
-@Controller('application')
+@Controller('applications')
 export class ApplicationController {
   constructor(private readonly applicationService: ApplicationService) {}
 
