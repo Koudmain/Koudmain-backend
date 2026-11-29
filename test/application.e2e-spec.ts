@@ -123,9 +123,9 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 1. GET /application/check/:publicationId
+  // 1. GET /applications/check/:publicationId
   // =========================================================================
-  describe('GET /application/check/:publicationId', () => {
+  describe('GET /applications/check/:publicationId', () => {
     const publicationId = 5;
     const workerProfile = { id: 100, userId: workerUserId };
     const activePublication = {
@@ -135,20 +135,20 @@ describe('ApplicationController (Functional / e2e)', () => {
     };
 
     it('should return 401 when no token is provided', async () => {
-      const res = await request(app.getHttpServer()).get(`/application/check/${publicationId}`);
+      const res = await request(app.getHttpServer()).get(`/applications/check/${publicationId}`);
       expect(res.status).toBe(401);
     });
 
     it('should return 401 when an invalid token is provided', async () => {
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', 'Bearer invalid.jwt.token');
       expect(res.status).toBe(401);
     });
 
     it('should return 400 when publicationId is not a valid integer', async () => {
       const res = await request(app.getHttpServer())
-        .get('/application/check/not-an-int')
+        .get('/applications/check/not-an-int')
         .set('Authorization', `Bearer ${workerToken}`);
       expect(res.status).toBe(400);
     });
@@ -157,7 +157,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(404);
@@ -171,7 +171,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockPublicationModel.findByPk.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(404);
@@ -188,7 +188,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -205,7 +205,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockApplicationModel.findOne.mockResolvedValue({ id: 999 });
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -223,7 +223,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkerDocumentModel.findAll.mockResolvedValue([]);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -247,7 +247,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkerDocumentModel.findAll.mockResolvedValue([{ type: WorkerDocumentType.IDENTITY }]);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -270,7 +270,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       ]);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -294,7 +294,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       ]);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/check/${publicationId}`)
+        .get(`/applications/check/${publicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -306,9 +306,9 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 2. POST /application/apply
+  // 2. POST /applications/apply
   // =========================================================================
-  describe('POST /application/apply', () => {
+  describe('POST /applications/apply', () => {
     const publicationId = 5;
     const workerProfile = { id: 100, userId: workerUserId };
     const activePublication = {
@@ -324,14 +324,14 @@ describe('ApplicationController (Functional / e2e)', () => {
 
     it('should return 401 when no token is provided', async () => {
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .send({ publicationId });
       expect(res.status).toBe(401);
     });
 
     it('should return 400 when publicationId is missing or not an integer', async () => {
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId: 'invalid' });
       expect(res.status).toBe(400);
@@ -341,7 +341,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       const longMessage = 'a'.repeat(151);
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId, message: longMessage });
 
@@ -350,7 +350,7 @@ describe('ApplicationController (Functional / e2e)', () => {
 
     it('should return 400 when non-whitelisted fields are sent in body', async () => {
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId, unexpectedField: 'hack' });
 
@@ -361,7 +361,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId });
 
@@ -376,7 +376,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkerDocumentModel.findAll.mockResolvedValue([{ type: WorkerDocumentType.IDENTITY }]);
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId, message: 'Bonjour !' });
 
@@ -397,7 +397,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockPublicationModel.findByPk.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId });
 
@@ -416,7 +416,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId });
 
@@ -433,7 +433,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockApplicationModel.findOne.mockResolvedValue({ id: 77 });
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId });
 
@@ -456,7 +456,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId });
 
@@ -486,7 +486,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId, message: '  Disponible immédiatement !  ' });
 
@@ -517,7 +517,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .post('/application/apply')
+        .post('/applications/apply')
         .set('Authorization', `Bearer ${workerToken}`)
         .send({ publicationId, message: '     ' });
 
@@ -528,13 +528,13 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 3. GET /application/me
+  // 3. GET /applications/me
   // =========================================================================
-  describe('GET /application/me', () => {
+  describe('GET /applications/me', () => {
     const workerProfile = { id: 100, userId: workerUserId };
 
     it('should return 401 when no token is provided', async () => {
-      const res = await request(app.getHttpServer()).get('/application/me');
+      const res = await request(app.getHttpServer()).get('/applications/me');
       expect(res.status).toBe(401);
     });
 
@@ -542,7 +542,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .get('/application/me')
+        .get('/applications/me')
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(404);
@@ -569,7 +569,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       ]);
 
       const res = await request(app.getHttpServer())
-        .get('/application/me')
+        .get('/applications/me')
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
@@ -580,9 +580,9 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 4. GET /application/publication/:publicationId
+  // 4. GET /applications/publication/:publicationId
   // =========================================================================
-  describe('GET /application/publication/:publicationId', () => {
+  describe('GET /applications/publication/:publicationId', () => {
     const publicationId = 5;
     const publication = {
       id: publicationId,
@@ -592,14 +592,14 @@ describe('ApplicationController (Functional / e2e)', () => {
 
     it('should return 401 when no token is provided', async () => {
       const res = await request(app.getHttpServer()).get(
-        `/application/publication/${publicationId}`,
+        `/applications/publication/${publicationId}`,
       );
       expect(res.status).toBe(401);
     });
 
     it('should return 400 when publicationId is not an integer', async () => {
       const res = await request(app.getHttpServer())
-        .get('/application/publication/abc')
+        .get('/applications/publication/abc')
         .set('Authorization', `Bearer ${employerToken}`);
       expect(res.status).toBe(400);
     });
@@ -608,7 +608,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockPublicationModel.findByPk.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/publication/${publicationId}`)
+        .get(`/applications/publication/${publicationId}`)
         .set('Authorization', `Bearer ${employerToken}`);
 
       expect(res.status).toBe(404);
@@ -622,7 +622,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/publication/${publicationId}`)
+        .get(`/applications/publication/${publicationId}`)
         .set('Authorization', `Bearer ${employerToken}`);
 
       expect(res.status).toBe(403);
@@ -643,7 +643,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       ]);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/publication/${publicationId}`)
+        .get(`/applications/publication/${publicationId}`)
         .set('Authorization', `Bearer ${employerToken}`);
 
       expect(res.status).toBe(200);
@@ -662,7 +662,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       ]);
 
       const res = await request(app.getHttpServer())
-        .get(`/application/publication/${publicationId}`)
+        .get(`/applications/publication/${publicationId}`)
         .set('Authorization', `Bearer ${employerToken}`);
 
       expect(res.status).toBe(200);
@@ -672,21 +672,21 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 5. PATCH /application/:id/status
+  // 5. PATCH /applications/:id/status
   // =========================================================================
-  describe('PATCH /application/:id/status', () => {
+  describe('PATCH /applications/:id/status', () => {
     const applicationId = 15;
 
     it('should return 401 when no token is provided', async () => {
       const res = await request(app.getHttpServer())
-        .patch(`/application/${applicationId}/status`)
+        .patch(`/applications/${applicationId}/status`)
         .send({ status: ApplicationStatus.ACCEPTED });
       expect(res.status).toBe(401);
     });
 
     it('should return 400 when id is not an integer', async () => {
       const res = await request(app.getHttpServer())
-        .patch('/application/not-an-id/status')
+        .patch('/applications/not-an-id/status')
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: ApplicationStatus.ACCEPTED });
       expect(res.status).toBe(400);
@@ -694,7 +694,7 @@ describe('ApplicationController (Functional / e2e)', () => {
 
     it('should return 400 when status is not a valid ApplicationStatus enum value', async () => {
       const res = await request(app.getHttpServer())
-        .patch(`/application/${applicationId}/status`)
+        .patch(`/applications/${applicationId}/status`)
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: 'InvalidStatus' });
       expect(res.status).toBe(400);
@@ -704,7 +704,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockApplicationModel.findByPk.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .patch(`/application/${applicationId}/status`)
+        .patch(`/applications/${applicationId}/status`)
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: ApplicationStatus.ACCEPTED });
 
@@ -723,7 +723,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .patch(`/application/${applicationId}/status`)
+        .patch(`/applications/${applicationId}/status`)
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: ApplicationStatus.ACCEPTED });
 
@@ -751,7 +751,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .patch(`/application/${applicationId}/status`)
+        .patch(`/applications/${applicationId}/status`)
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: ApplicationStatus.ACCEPTED });
 
@@ -777,7 +777,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .patch(`/application/${applicationId}/status`)
+        .patch(`/applications/${applicationId}/status`)
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: ApplicationStatus.REJECTED });
 
@@ -791,21 +791,21 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 6. DELETE /application/:id
+  // 6. DELETE /applications/:id
   // =========================================================================
-  describe('DELETE /application/:id', () => {
+  describe('DELETE /applications/:id', () => {
     const applicationId = 25;
     const workerProfile = { id: 100, userId: workerUserId };
     const otherWorkerProfile = { id: 101, userId: otherWorkerUserId };
 
     it('should return 401 when no token is provided', async () => {
-      const res = await request(app.getHttpServer()).delete(`/application/${applicationId}`);
+      const res = await request(app.getHttpServer()).delete(`/applications/${applicationId}`);
       expect(res.status).toBe(401);
     });
 
     it('should return 400 when id is not an integer', async () => {
       const res = await request(app.getHttpServer())
-        .delete('/application/abc')
+        .delete('/applications/abc')
         .set('Authorization', `Bearer ${workerToken}`);
       expect(res.status).toBe(400);
     });
@@ -814,7 +814,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .delete(`/application/${applicationId}`)
+        .delete(`/applications/${applicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(404);
@@ -828,7 +828,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       mockApplicationModel.findByPk.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .delete(`/application/${applicationId}`)
+        .delete(`/applications/${applicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(404);
@@ -846,7 +846,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .delete(`/application/${applicationId}`)
+        .delete(`/applications/${applicationId}`)
         .set('Authorization', `Bearer ${otherWorkerToken}`);
 
       expect(res.status).toBe(403);
@@ -864,7 +864,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .delete(`/application/${applicationId}`)
+        .delete(`/applications/${applicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(400);
@@ -884,7 +884,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
 
       const res = await request(app.getHttpServer())
-        .delete(`/application/${applicationId}`)
+        .delete(`/applications/${applicationId}`)
         .set('Authorization', `Bearer ${workerToken}`);
 
       expect(res.status).toBe(200);
