@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   HttpCode,
   HttpStatus,
@@ -13,9 +14,12 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApplicationService } from '@/modules/application/services/application.service';
+import { ApplicationNotificationService } from '@/modules/notification/application/application-notification.service';
 import { ApplyDto } from '@/modules/application/dto/apply.dto';
 import { UpdateApplicationStatusDto } from '@/modules/application/dto/update-application-status.dto';
 import { CheckEligibilityResponseDto } from '@/modules/application/dto/check-eligibility-response.dto';
+import { GetApplicationsQueryDto } from '@/modules/application/dto/get-applications-query.dto';
+import { UnreadCountQueryDto } from '@/modules/application/dto/unread-count-query.dto';
 import { currentUser } from '@/decorators/current-user.decorator';
 import type { JwtPayload } from '@/decorators/current-user.decorator';
 import { Roles } from '@/decorators/roles.decorator';
@@ -23,9 +27,51 @@ import { UserRole } from '@/modules/users/models/user.model';
 
 @ApiTags('Application')
 @ApiBearerAuth()
-@Controller('application')
+@Controller('applications')
 export class ApplicationController {
-  constructor(private readonly applicationService: ApplicationService) {}
+  constructor(
+    private readonly applicationService: ApplicationService,
+    private readonly applicationNotificationService: ApplicationNotificationService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Lister les candidatures (réconciliation)',
+    description:
+      'Source de vérité en cas de notification (push/WebSocket) perdue. Filtrable par statut et/ou publication. ' +
+      'Consulter une publication précise remet son compteur de non-lus à zéro.',
+  })
+  @ApiResponse({ status: 200, description: 'Candidatures récupérées avec succès.' })
+  async get(@currentUser() user: JwtPayload, @Query() query: GetApplicationsQueryDto) {
+    if (!user?.sub) {
+      throw new UnauthorizedException('Utilisateur non authentifié');
+    }
+    const applications = await this.applicationService.findForUser(Number(user.sub), query);
+
+    if (query.publicationId) {
+      await this.applicationNotificationService.resetUnseenCount(query.publicationId);
+    }
+
+    return applications;
+  }
+
+  @Get('unread-count')
+  @ApiOperation({
+    summary: 'Compteur de candidatures non lues pour une publication',
+    description: 'Utilisé pour le badge affiché sur PubliCards.',
+  })
+  @ApiResponse({ status: 200, description: 'Compteur récupéré avec succès.' })
+  async getUnreadCount(@currentUser() user: JwtPayload, @Query() query: UnreadCountQueryDto) {
+    if (!user?.sub) {
+      throw new UnauthorizedException('Utilisateur non authentifié');
+    }
+    await this.applicationService.assertMemberOfPublicationCompany(
+      Number(user.sub),
+      query.publicationId,
+    );
+    const count = await this.applicationNotificationService.getUnseenCount(query.publicationId);
+    return { count };
+  }
 
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -94,28 +140,6 @@ export class ApplicationController {
 
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: "Candidatures d'une publication",
-    description:
-      "Permet à l'entreprise propriétaire d'une annonce de consulter l'ensemble des candidatures reçues.",
-  })
-  @ApiParam({ name: 'publicationId', description: 'ID de la publication', type: Number })
-  @ApiResponse({ status: 200, description: 'Candidatures récupérées avec succès.' })
-  @ApiResponse({ status: 403, description: 'Accès non autorisé.' })
-  @ApiResponse({ status: 404, description: 'Publication non trouvée.' })
-  @Roles(UserRole.EMPLOYER)
-  @Get('publication/:publicationId')
-  async getApplicationsByPublication(
-    @currentUser() user: JwtPayload,
-    @Param('publicationId', ParseIntPipe) publicationId: number,
-  ) {
-    if (!user?.sub) {
-      throw new UnauthorizedException('Utilisateur non authentifié');
-    }
-    return this.applicationService.getApplicationsByPublication(Number(user.sub), publicationId);
-  }
-
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
     summary: "Mettre à jour le statut d'une candidature",
     description: "Permet à l'entreprise d'accepter ou de rejeter une candidature.",
   })
@@ -123,6 +147,7 @@ export class ApplicationController {
   @ApiResponse({ status: 200, description: 'Statut mis à jour avec succès.' })
   @ApiResponse({ status: 403, description: 'Action non autorisée.' })
   @ApiResponse({ status: 404, description: 'Candidature non trouvée.' })
+  @ApiResponse({ status: 409, description: 'Candidature déjà traitée.' })
   @Roles(UserRole.EMPLOYER)
   @Patch(':id/status')
   async updateStatus(

@@ -1,7 +1,16 @@
-import { Column, Model, Table, DataType, ForeignKey, BelongsTo } from 'sequelize-typescript';
+import {
+  Column,
+  Model,
+  Table,
+  DataType,
+  ForeignKey,
+  BelongsTo,
+  HasMany,
+} from 'sequelize-typescript';
 import { Publication } from '@/modules/publication/models/publication.model';
 import { WorkerProfile } from '@/modules/workers/models/worker-profile.model';
 import { Document } from '@/modules/document/models/document.model';
+import { NotificationDelivery } from './notification-delivery.model';
 
 export enum ApplicationStatus {
   PENDING = 'Pending',
@@ -23,18 +32,15 @@ export class Application extends Model {
   declare workerId: number;
 
   @Column({
-    type: DataType.STRING(50),
+    type: DataType.ENUM(
+      ApplicationStatus.PENDING,
+      ApplicationStatus.ACCEPTED,
+      ApplicationStatus.REJECTED,
+    ),
     allowNull: false,
     defaultValue: ApplicationStatus.PENDING,
   })
   declare status: ApplicationStatus;
-
-  @Column({
-    field: 'created_at',
-    type: DataType.DATE,
-    defaultValue: DataType.NOW,
-  })
-  declare createdAt: Date;
 
   @Column({ field: 'cv_document_id', type: DataType.INTEGER, allowNull: true })
   declare cvDocumentId: number | null;
@@ -44,6 +50,9 @@ export class Application extends Model {
 
   @Column({ field: 'responded_at', type: DataType.DATE, allowNull: true })
   declare respondedAt: Date | null;
+
+  @Column({ field: 'created_at', type: DataType.DATE })
+  declare createdAt: Date;
 
   @BelongsTo(() => Publication)
   declare publication: Publication;
@@ -56,4 +65,7 @@ export class Application extends Model {
 
   @BelongsTo(() => Document, 'coverLetterDocumentId')
   declare coverLetterDocument: Document | null;
+
+  @HasMany(() => NotificationDelivery, 'application_id')
+  declare notificationDeliveries: NotificationDelivery[];
 }

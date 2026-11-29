@@ -1,36 +1,44 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/sequelize';
+import { InjectConnection, InjectModel } from '@nestjs/sequelize';
+import { UniqueConstraintError } from 'sequelize';
+import { Sequelize } from 'sequelize-typescript';
 import { Application, ApplicationStatus } from '@/modules/application/models/application.model';
+import { OutboxEvent, OutboxEventType } from '@/modules/application/models/outbox-event.model';
 import { Publication } from '@/modules/publication/models/publication.model';
-import { WorkerProfile } from '@/modules/workers/models/worker-profile.model';
 import { WorkerDocument, WorkerDocumentType } from '@/modules/workers/models/worker-document.model';
 import { CompanyMember } from '@/modules/companies/models/company-member.model';
 import { Company } from '@/modules/companies/models/company.model';
-import { User } from '@/modules/users/models/user.model';
 import { Address } from '@/modules/address/address.model';
 import { WorkersService } from '@/modules/workers/services/workers.service';
 import { ChatService } from '@/modules/chat/services/chat.service';
+import { OPEN_PUBLICATION_STATUSES } from '@/modules/companies/services/companies.service';
 import { ApplyDto } from '@/modules/application/dto/apply.dto';
 import { CheckEligibilityResponseDto } from '@/modules/application/dto/check-eligibility-response.dto';
 import { ApplicationErrorCode } from '@/modules/application/enums/application-error-code.enum';
 
+export interface ApplicationFilters {
+  status?: ApplicationStatus;
+  publicationId?: number;
+}
+
 @Injectable()
 export class ApplicationService {
+  private readonly logger = new Logger(ApplicationService.name);
+
   constructor(
-    @InjectModel(Application)
-    private readonly applicationModel: typeof Application,
-    @InjectModel(Publication)
-    private readonly publicationModel: typeof Publication,
-    @InjectModel(WorkerDocument)
-    private readonly workerDocumentModel: typeof WorkerDocument,
-    @InjectModel(CompanyMember)
-    private readonly companyMemberModel: typeof CompanyMember,
+    @InjectConnection() private readonly sequelize: Sequelize,
+    @InjectModel(Application) private readonly applicationModel: typeof Application,
+    @InjectModel(OutboxEvent) private readonly outboxEventModel: typeof OutboxEvent,
+    @InjectModel(Publication) private readonly publicationModel: typeof Publication,
+    @InjectModel(WorkerDocument) private readonly workerDocumentModel: typeof WorkerDocument,
+    @InjectModel(CompanyMember) private readonly companyMemberModel: typeof CompanyMember,
     private readonly workersService: WorkersService,
     private readonly chatService: ChatService,
   ) {}
@@ -70,7 +78,7 @@ export class ApplicationService {
   }
 
   /**
-   * Check if a worker is eligible to apply for a publication (KYC complete, not expired, not already applied).
+   * Check if a worker is eligible to apply for a publication (KYC complete, open and not expired, not already applied).
    * @param userId - The ID of the user (worker) checking eligibility
    * @param publicationId - The ID of the publication to check
    * @returns An object indicating whether the worker can apply and any reasons/missing documents if not
@@ -95,8 +103,11 @@ export class ApplicationService {
       });
     }
 
-    // Check if the publication has expired
-    if (publication.ending_date && new Date(publication.ending_date) < new Date()) {
+    // Check if the publication is still open and has not expired
+    if (
+      !OPEN_PUBLICATION_STATUSES.includes(publication.status) ||
+      (publication.ending_date && new Date(publication.ending_date) < new Date())
+    ) {
       return {
         canApply: false,
         reason: ApplicationErrorCode.OFFER_EXPIRED,
@@ -138,10 +149,9 @@ export class ApplicationService {
   }
 
   /**
-   * Apply to a publication (job offer) as a worker. This method checks for full KYC verification, ensures the publication exists and is not expired, checks for existing applications, and creates a new application. If a message is provided, it sends the message to the company first.
-   * @param userId - The ID of the user (worker) applying
-   * @param dto - The application data transfer object containing publicationId and optional message
-   * @returns The created Application instance
+   * Apply to a publication (job offer) as a worker.
+   * Creates the application and its APPLICATION_CREATED outbox event atomically in a single transaction,
+   * then sends the optional introduction message after the commit.
    */
   async apply(userId: number, dto: ApplyDto): Promise<Application> {
     const worker = await this.workersService.getWorkerByUserId(userId);
@@ -172,15 +182,26 @@ export class ApplicationService {
       });
     }
 
-    // Check if the publication has expired
-    if (publication.ending_date && new Date(publication.ending_date) < new Date()) {
+    // Check if the publication is open and has not expired
+    if (
+      !OPEN_PUBLICATION_STATUSES.includes(publication.status) ||
+      (publication.ending_date && new Date(publication.ending_date) < new Date())
+    ) {
       throw new BadRequestException({
         code: ApplicationErrorCode.OFFER_EXPIRED,
         message: 'Cette offre a déjà expiré',
       });
     }
 
-    // Check if the worker has already applied to this publication
+    // Check message length limit (150 chars maximum)
+    if (dto.message && dto.message.length > 150) {
+      throw new BadRequestException({
+        code: ApplicationErrorCode.MESSAGE_TOO_LONG,
+        message: 'Le message ne doit pas dépasser 150 caractères',
+      });
+    }
+
+    // Fast-path duplicate check before opening a transaction
     const existingApplication = await this.applicationModel.findOne({
       where: {
         publicationId: dto.publicationId,
@@ -194,39 +215,61 @@ export class ApplicationService {
       });
     }
 
-    // Check message length limit (150 chars maximum)
-    if (dto.message && dto.message.length > 150) {
-      throw new BadRequestException({
-        code: ApplicationErrorCode.MESSAGE_TOO_LONG,
-        message: 'Le message ne doit pas dépasser 150 caractères',
+    let application: Application;
+    try {
+      application = await this.sequelize.transaction(async (transaction) => {
+        // status ('Pending') and created_at (now()) use database defaults
+        const created = await this.applicationModel.create(
+          {
+            publicationId: dto.publicationId,
+            workerId: worker.id,
+          },
+          { transaction },
+        );
+
+        await this.outboxEventModel.create(
+          {
+            type: OutboxEventType.APPLICATION_CREATED,
+            payload: { publicationId: dto.publicationId, applicationId: created.id },
+          },
+          { transaction },
+        );
+
+        return created;
       });
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) {
+        throw new ConflictException({
+          code: ApplicationErrorCode.ALREADY_APPLIED,
+          message: 'Vous avez déjà postulé à cette offre',
+        });
+      }
+      throw error;
     }
 
-    // If a message is provided, create a chat conversation and send the message to the company FIRST
+    // Send the optional introduction message after the transaction has committed
     if (dto.message && dto.message.trim().length > 0 && publication.companyId) {
-      const conversation = await this.chatService.findOrCreateConversation(
-        publication.id,
-        worker.id,
-        publication.companyId,
-      );
-      await this.chatService.sendMessage(userId, conversation.id, dto.message.trim());
+      try {
+        const conversation = await this.chatService.findOrCreateConversation(
+          publication.id,
+          worker.id,
+          publication.companyId,
+        );
+        await this.chatService.sendMessage(userId, conversation.id, dto.message.trim());
+      } catch (error) {
+        this.logger.error(
+          `Failed to send application message for application #${application.id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
     }
-
-    // Create the application after the message has been sent
-    const application = await this.applicationModel.create({
-      publicationId: dto.publicationId,
-      workerId: worker.id,
-      status: ApplicationStatus.PENDING,
-      createdAt: new Date(),
-    });
 
     return application;
   }
 
   /**
    * List all applications made by the worker (current user)
-   * @param userId - The ID of the user (worker)
-   * @returns An array of Application instances
    */
   async getMyApplications(userId: number): Promise<Application[]> {
     const worker = await this.workersService.getWorkerByUserId(userId);
@@ -249,62 +292,34 @@ export class ApplicationService {
     });
   }
 
-  /**
-   * Get all applications for a specific publication (job offer). This method checks if the publication exists and verifies that the user has the right to view the applications (either as a member of the company or as the creator of the publication).
-   * @param userId - The ID of the user requesting the applications
-   * @param publicationId - The ID of the publication
-   * @returns An array of Application instances
-   */
-  async getApplicationsByPublication(
-    userId: number,
-    publicationId: number,
-  ): Promise<Application[]> {
-    const publication = await this.publicationModel.findByPk(publicationId);
-    if (!publication) {
-      throw new NotFoundException({
-        code: ApplicationErrorCode.PUBLICATION_NOT_FOUND,
-        message: 'Offre introuvable',
-      });
-    }
-
-    // Verify rights: the user must be a member of the company or the creator of the publication
-    const isMember = await this.companyMemberModel.findOne({
-      where: {
-        companyId: publication.companyId,
-        userId,
-      },
-    });
-
-    if (!isMember && publication.createdByUserId !== userId) {
-      throw new ForbiddenException({
-        code: ApplicationErrorCode.NOT_AUTHORIZED,
-        message: "Vous n'êtes pas autorisé à consulter les candidatures de cette offre",
-      });
-    }
+  async findForUser(userId: number, filters: ApplicationFilters): Promise<Application[]> {
+    const companyIds = filters.publicationId
+      ? [await this.assertMemberOfPublicationCompany(userId, filters.publicationId)]
+      : await this.getMemberCompanyIds(userId);
 
     return this.applicationModel.findAll({
-      where: { publicationId },
+      where: { ...(filters.status && { status: filters.status }) },
       include: [
         {
-          model: WorkerProfile,
-          include: [
-            {
-              model: User,
-              attributes: { exclude: ['password'] },
-            },
-          ],
+          model: Publication,
+          attributes: ['id', 'title', 'companyId'],
+          where: {
+            companyId: companyIds,
+            ...(filters.publicationId && { id: filters.publicationId }),
+          },
+        },
+        {
+          association: 'workerProfile',
+          attributes: ['id'],
+          include: [{ association: 'user', attributes: ['id', 'first_name', 'last_name'] }],
         },
       ],
-      order: [['created_at', 'DESC']],
+      order: [['createdAt', 'DESC']],
     });
   }
 
   /**
-   * Update the status of an application (accept or reject). This method checks if the application exists and verifies that the user has the right to update the status (either as a member of the company or as the creator of the publication).
-   * @param userId - The ID of the user updating the status
-   * @param applicationId - The ID of the application to update
-   * @param status - The new status (ACCEPTED or REJECTED)
-   * @returns The updated Application instance
+   * Update the status of an application (accept or reject) atomically from Pending only.
    */
   async updateStatus(
     userId: number,
@@ -337,17 +352,27 @@ export class ApplicationService {
       });
     }
 
+    const respondedAt = new Date();
+    const [count] = await this.applicationModel.update(
+      { status, respondedAt },
+      { where: { id: applicationId, status: ApplicationStatus.PENDING } },
+    );
+
+    if (count === 0) {
+      throw new ConflictException({
+        code: ApplicationErrorCode.CANNOT_CANCEL_PROCESSED,
+        message: 'Cette candidature a déjà été traitée',
+      });
+    }
+
     application.status = status;
-    await application.save();
+    application.respondedAt = respondedAt;
 
     return application;
   }
 
   /**
    * Cancel one's own application (as long as it is pending)
-   * @param userId - The ID of the user canceling the application
-   * @param applicationId - The ID of the application to cancel
-   * @returns A message indicating the success of the cancellation
    */
   async cancel(userId: number, applicationId: number): Promise<{ message: string }> {
     const worker = await this.workersService.getWorkerByUserId(userId);
@@ -380,7 +405,40 @@ export class ApplicationService {
       });
     }
 
+    // shortcut: destroying the application cascades notification_delivery rows and does not
+    // decrement the Redis counter publication:{id}:unseen_applications (accepted limitation:
+    // the badge resets when the employer opens the publication's applications list).
     await application.destroy();
     return { message: 'Candidature annulée avec succès' };
+  }
+
+  /**
+   * Vérifie que l'utilisateur appartient à la company propriétaire de la publication.
+   * Lève NotFoundException/ForbiddenException sinon ; retourne le companyId si ok.
+   */
+  async assertMemberOfPublicationCompany(userId: number, publicationId: number): Promise<number> {
+    const publication = await this.publicationModel.findByPk(publicationId, {
+      attributes: ['id', 'companyId'],
+    });
+    if (!publication) {
+      throw new NotFoundException('Publication introuvable');
+    }
+
+    const isMember = await this.companyMemberModel.findOne({
+      where: { userId, companyId: publication.companyId },
+    });
+    if (!isMember) {
+      throw new ForbiddenException("Vous n'avez pas accès aux candidatures de cette publication");
+    }
+
+    return publication.companyId;
+  }
+
+  private async getMemberCompanyIds(userId: number): Promise<number[]> {
+    const memberships = await this.companyMemberModel.findAll({
+      where: { userId },
+      attributes: ['companyId'],
+    });
+    return memberships.map((m) => m.companyId);
   }
 }

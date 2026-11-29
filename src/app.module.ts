@@ -17,6 +17,10 @@ import { WorkersModule } from './modules/workers/workers.module';
 import { AddressModule } from './modules/address/address.module';
 import { ApplicationModule } from './modules/application/application.module';
 import { ReviewModule } from '@/modules/review/review.module';
+import { OutboxRelayModule } from '@/modules/outbox-relay/outbox-relay.module';
+import { NotificationModule } from '@/modules/notification/notification.module';
+import { PushModule } from '@/modules/push/push.module';
+import { InternalModule } from '@/modules/internal/internal.module';
 
 @Module({
   imports: [
@@ -45,6 +49,10 @@ import { ReviewModule } from '@/modules/review/review.module';
     AddressModule,
     ApplicationModule,
     ReviewModule,
+    OutboxRelayModule,
+    NotificationModule,
+    PushModule,
+    InternalModule,
   ],
   controllers: [AppController],
   providers: [AppService],

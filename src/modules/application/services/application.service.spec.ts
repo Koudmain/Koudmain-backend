@@ -1,36 +1,45 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getModelToken } from '@nestjs/sequelize';
-import { ApplicationService } from './application.service';
-import { Application, ApplicationStatus } from '@/modules/application/models/application.model';
-import { Publication } from '@/modules/publication/models/publication.model';
-import { WorkerProfile } from '@/modules/workers/models/worker-profile.model';
-import { WorkerDocument, WorkerDocumentType } from '@/modules/workers/models/worker-document.model';
-import { CompanyMember } from '@/modules/companies/models/company-member.model';
-import { WorkersService } from '@/modules/workers/services/workers.service';
-import { ChatService } from '@/modules/chat/services/chat.service';
 import {
   NotFoundException,
   ConflictException,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { getConnectionToken, getModelToken } from '@nestjs/sequelize';
+import { UniqueConstraintError } from 'sequelize';
+import { ApplicationService } from './application.service';
+import { Application, ApplicationStatus } from '@/modules/application/models/application.model';
+import { OutboxEvent, OutboxEventType } from '@/modules/application/models/outbox-event.model';
+import { Publication } from '@/modules/publication/models/publication.model';
+import { WorkerDocument, WorkerDocumentType } from '@/modules/workers/models/worker-document.model';
+import { CompanyMember } from '@/modules/companies/models/company-member.model';
+import { WorkersService } from '@/modules/workers/services/workers.service';
+import { ChatService } from '@/modules/chat/services/chat.service';
 import { ApplicationErrorCode } from '@/modules/application/enums/application-error-code.enum';
 
 describe('ApplicationService', () => {
   let service: ApplicationService;
+
+  const mockTransaction = { id: 'tx-mock' };
+  const mockSequelize = {
+    transaction: jest.fn((cb: (tx: typeof mockTransaction) => Promise<unknown>) =>
+      cb(mockTransaction),
+    ),
+  };
 
   const mockApplicationModel = {
     create: jest.fn(),
     findOne: jest.fn(),
     findAll: jest.fn(),
     findByPk: jest.fn(),
+    update: jest.fn(),
+  };
+
+  const mockOutboxEventModel = {
+    create: jest.fn(),
   };
 
   const mockPublicationModel = {
-    findByPk: jest.fn(),
-  };
-
-  const mockWorkerProfileModel = {
     findByPk: jest.fn(),
   };
 
@@ -41,6 +50,7 @@ describe('ApplicationService', () => {
 
   const mockCompanyMemberModel = {
     findOne: jest.fn(),
+    findAll: jest.fn(),
   };
 
   const mockWorkersService = {
@@ -57,39 +67,23 @@ describe('ApplicationService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ApplicationService,
-        {
-          provide: getModelToken(Application),
-          useValue: mockApplicationModel,
-        },
-        {
-          provide: getModelToken(Publication),
-          useValue: mockPublicationModel,
-        },
-        {
-          provide: getModelToken(WorkerProfile),
-          useValue: mockWorkerProfileModel,
-        },
-        {
-          provide: getModelToken(WorkerDocument),
-          useValue: mockWorkerDocumentModel,
-        },
-        {
-          provide: getModelToken(CompanyMember),
-          useValue: mockCompanyMemberModel,
-        },
-        {
-          provide: WorkersService,
-          useValue: mockWorkersService,
-        },
-        {
-          provide: ChatService,
-          useValue: mockChatService,
-        },
+        { provide: getConnectionToken(), useValue: mockSequelize },
+        { provide: getModelToken(Application), useValue: mockApplicationModel },
+        { provide: getModelToken(OutboxEvent), useValue: mockOutboxEventModel },
+        { provide: getModelToken(Publication), useValue: mockPublicationModel },
+        { provide: getModelToken(WorkerDocument), useValue: mockWorkerDocumentModel },
+        { provide: getModelToken(CompanyMember), useValue: mockCompanyMemberModel },
+        { provide: WorkersService, useValue: mockWorkersService },
+        { provide: ChatService, useValue: mockChatService },
       ],
     }).compile();
 
     service = module.get<ApplicationService>(ApplicationService);
     jest.clearAllMocks();
+    mockSequelize.transaction.mockImplementation(
+      (cb: (tx: typeof mockTransaction) => Promise<unknown>) => cb(mockTransaction),
+    );
+    mockApplicationModel.findAll.mockResolvedValue([]);
     mockWorkerDocumentModel.findAll.mockResolvedValue([
       { type: WorkerDocumentType.IDENTITY },
       { type: WorkerDocumentType.NIR },
@@ -109,55 +103,107 @@ describe('ApplicationService', () => {
     const publication = {
       id: 5,
       companyId: 2,
+      status: 'Ouverte',
       ending_date: futureDate,
     };
 
-    it('doit créer une candidature avec succès sans message', async () => {
+    it('doit créer la candidature et outbox_event dans la même transaction avec le payload exact', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockPublicationModel.findByPk.mockResolvedValue(publication);
       mockApplicationModel.findOne.mockResolvedValue(null);
       mockApplicationModel.create.mockResolvedValue({
-        id: 1,
+        id: 42,
         publicationId: 5,
         workerId: 10,
         status: ApplicationStatus.PENDING,
       });
+      mockOutboxEventModel.create.mockResolvedValue({ id: 99 });
 
       const result = await service.apply(userId, { publicationId: 5 });
 
       expect(result).toBeDefined();
+      expect(mockSequelize.transaction).toHaveBeenCalledTimes(1);
       expect(mockApplicationModel.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          publicationId: 5,
-          workerId: 10,
-          status: ApplicationStatus.PENDING,
-        }),
+        { publicationId: 5, workerId: 10 },
+        { transaction: mockTransaction },
+      );
+      expect(mockOutboxEventModel.create).toHaveBeenCalledWith(
+        {
+          type: OutboxEventType.APPLICATION_CREATED,
+          payload: { publicationId: 5, applicationId: 42 },
+        },
+        { transaction: mockTransaction },
       );
       expect(mockChatService.sendMessage).not.toHaveBeenCalled();
     });
 
-    it('doit envoyer le message avant de créer la candidature', async () => {
+    it('doit propager l’erreur si outboxEventModel.create échoue (rollback)', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue(publication);
+      mockApplicationModel.findOne.mockResolvedValue(null);
+      mockApplicationModel.create.mockResolvedValue({ id: 42 });
+      mockOutboxEventModel.create.mockRejectedValue(new Error('DB outbox error'));
+
+      await expect(service.apply(userId, { publicationId: 5 })).rejects.toThrow('DB outbox error');
+      expect(mockChatService.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('doit convertir UniqueConstraintError en ConflictException ALREADY_APPLIED', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue(publication);
+      mockApplicationModel.findOne.mockResolvedValue(null);
+      mockApplicationModel.create.mockRejectedValue(new UniqueConstraintError({}));
+
+      try {
+        await service.apply(userId, { publicationId: 5 });
+        fail('Devrait lever une ConflictException');
+      } catch (err: unknown) {
+        expect(err).toBeInstanceOf(ConflictException);
+        expect((err as ConflictException).getResponse()).toMatchObject({
+          code: ApplicationErrorCode.ALREADY_APPLIED,
+        });
+      }
+      expect(mockChatService.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('doit envoyer le message après le commit de la transaction', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockPublicationModel.findByPk.mockResolvedValue(publication);
       mockApplicationModel.findOne.mockResolvedValue(null);
       mockChatService.findOrCreateConversation.mockResolvedValue({ id: 99 });
 
       const callOrder: string[] = [];
-      mockChatService.sendMessage.mockImplementation(async () => {
-        callOrder.push('sendMessage');
-        return { id: 100 };
-      });
       mockApplicationModel.create.mockImplementation(async () => {
         callOrder.push('createApplication');
         return { id: 1 };
+      });
+      mockOutboxEventModel.create.mockImplementation(async () => {
+        callOrder.push('createOutboxEvent');
+        return { id: 2 };
+      });
+      mockChatService.sendMessage.mockImplementation(async () => {
+        callOrder.push('sendMessage');
+        return { id: 100 };
       });
 
       await service.apply(userId, { publicationId: 5, message: 'Dispo demain !' });
 
       expect(mockChatService.findOrCreateConversation).toHaveBeenCalledWith(5, 10, 2);
       expect(mockChatService.sendMessage).toHaveBeenCalledWith(userId, 99, 'Dispo demain !');
-      expect(mockApplicationModel.create).toHaveBeenCalled();
-      expect(callOrder).toEqual(['sendMessage', 'createApplication']);
+      expect(callOrder).toEqual(['createApplication', 'createOutboxEvent', 'sendMessage']);
+    });
+
+    it('ne doit pas faire échouer apply si l’envoi du message de chat échoue', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue(publication);
+      mockApplicationModel.findOne.mockResolvedValue(null);
+      mockApplicationModel.create.mockResolvedValue({ id: 1 });
+      mockOutboxEventModel.create.mockResolvedValue({ id: 2 });
+      mockChatService.findOrCreateConversation.mockRejectedValue(new Error('Chat unavailable'));
+
+      const result = await service.apply(userId, { publicationId: 5, message: 'Dispo demain !' });
+
+      expect(result).toEqual({ id: 1 });
     });
 
     it('doit lever BadRequestException avec code MESSAGE_TOO_LONG si le message dépasse 150 caractères', async () => {
@@ -197,7 +243,27 @@ describe('ApplicationService', () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockPublicationModel.findByPk.mockResolvedValue({
         id: 5,
+        status: 'Ouverte',
         ending_date: new Date(Date.now() - 1000 * 60),
+      });
+
+      try {
+        await service.apply(userId, { publicationId: 5 });
+        fail('Devrait lever une exception');
+      } catch (err: unknown) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect((err as BadRequestException).getResponse()).toMatchObject({
+          code: ApplicationErrorCode.OFFER_EXPIRED,
+        });
+      }
+    });
+
+    it('doit lever BadRequestException si la publication est fermée avant sa date de fin', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue({
+        id: 5,
+        status: 'Fermée',
+        ending_date: futureDate,
       });
 
       try {
@@ -246,7 +312,7 @@ describe('ApplicationService', () => {
     const userId = 1;
     const publicationId = 5;
     const workerProfile = { id: 10, userId };
-    const publication = { id: 5, ending_date: null };
+    const publication = { id: 5, status: 'Ouverte', ending_date: null };
 
     it('doit retourner canApply: true si tout est valide', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
@@ -284,7 +350,23 @@ describe('ApplicationService', () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockPublicationModel.findByPk.mockResolvedValue({
         id: 5,
+        status: 'Ouverte',
         ending_date: new Date(Date.now() - 1000 * 60),
+      });
+
+      const result = await service.checkEligibility(userId, publicationId);
+      expect(result).toMatchObject({
+        canApply: false,
+        reason: ApplicationErrorCode.OFFER_EXPIRED,
+      });
+    });
+
+    it('doit retourner canApply: false avec OFFER_EXPIRED si offre fermée', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue({
+        id: 5,
+        status: 'Fermée',
+        ending_date: null,
       });
 
       const result = await service.checkEligibility(userId, publicationId);
@@ -343,21 +425,40 @@ describe('ApplicationService', () => {
   });
 
   describe('updateStatus', () => {
-    it('doit mettre à jour le statut si utilisateur membre de l’entreprise', async () => {
+    it('doit mettre à jour le statut et respondedAt de manière atomique si Pending', async () => {
       const mockApp = {
         id: 1,
         status: ApplicationStatus.PENDING,
+        respondedAt: null as Date | null,
         publication: { companyId: 2, createdByUserId: 999 },
-        save: jest.fn().mockResolvedValue(true),
       };
       mockApplicationModel.findByPk.mockResolvedValue(mockApp);
       mockCompanyMemberModel.findOne.mockResolvedValue({ id: 10, companyId: 2, userId: 1 });
+      mockApplicationModel.update.mockResolvedValue([1]);
 
       const res = await service.updateStatus(1, 1, ApplicationStatus.ACCEPTED);
 
-      expect(mockApp.status).toBe(ApplicationStatus.ACCEPTED);
-      expect(mockApp.save).toHaveBeenCalled();
-      expect(res).toBe(mockApp);
+      expect(mockApplicationModel.update).toHaveBeenCalledWith(
+        { status: ApplicationStatus.ACCEPTED, respondedAt: expect.any(Date) },
+        { where: { id: 1, status: ApplicationStatus.PENDING } },
+      );
+      expect(res.status).toBe(ApplicationStatus.ACCEPTED);
+      expect(res.respondedAt).toBeInstanceOf(Date);
+    });
+
+    it('doit lever ConflictException (409) si la candidature n’est plus Pending', async () => {
+      const mockApp = {
+        id: 1,
+        status: ApplicationStatus.ACCEPTED,
+        publication: { companyId: 2, createdByUserId: 999 },
+      };
+      mockApplicationModel.findByPk.mockResolvedValue(mockApp);
+      mockCompanyMemberModel.findOne.mockResolvedValue({ id: 10, companyId: 2, userId: 1 });
+      mockApplicationModel.update.mockResolvedValue([0]);
+
+      await expect(service.updateStatus(1, 1, ApplicationStatus.REJECTED)).rejects.toThrow(
+        ConflictException,
+      );
     });
 
     it('doit lever ForbiddenException si l’utilisateur n’a pas les droits', async () => {
@@ -401,6 +502,74 @@ describe('ApplicationService', () => {
       mockApplicationModel.findByPk.mockResolvedValue(mockApp);
 
       await expect(service.cancel(1, 1)).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('assertMemberOfPublicationCompany', () => {
+    it('throws NotFoundException when the publication does not exist', async () => {
+      mockPublicationModel.findByPk.mockResolvedValue(null);
+
+      await expect(service.assertMemberOfPublicationCompany(1, 10)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('throws ForbiddenException when the user is not a member of the owning company', async () => {
+      mockPublicationModel.findByPk.mockResolvedValue({ id: 10, companyId: 5 });
+      mockCompanyMemberModel.findOne.mockResolvedValue(null);
+
+      await expect(service.assertMemberOfPublicationCompany(1, 10)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('returns the companyId when the user is a member', async () => {
+      mockPublicationModel.findByPk.mockResolvedValue({ id: 10, companyId: 5 });
+      mockCompanyMemberModel.findOne.mockResolvedValue({ id: 1, userId: 1, companyId: 5 });
+
+      await expect(service.assertMemberOfPublicationCompany(1, 10)).resolves.toBe(5);
+    });
+  });
+
+  describe('findForUser', () => {
+    it('filters by the single authorized company when publicationId is given', async () => {
+      mockPublicationModel.findByPk.mockResolvedValue({ id: 10, companyId: 5 });
+      mockCompanyMemberModel.findOne.mockResolvedValue({ id: 1, userId: 1, companyId: 5 });
+
+      await service.findForUser(1, { publicationId: 10, status: ApplicationStatus.PENDING });
+
+      expect(mockApplicationModel.findAll).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: ApplicationStatus.PENDING },
+          include: expect.arrayContaining([
+            expect.objectContaining({ where: { companyId: [5], id: 10 } }),
+          ]),
+        }),
+      );
+    });
+
+    it('rejects when publicationId is given but the user has no access', async () => {
+      mockPublicationModel.findByPk.mockResolvedValue({ id: 10, companyId: 5 });
+      mockCompanyMemberModel.findOne.mockResolvedValue(null);
+
+      await expect(service.findForUser(1, { publicationId: 10 })).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockApplicationModel.findAll).not.toHaveBeenCalled();
+    });
+
+    it('falls back to every company the user belongs to when no publicationId is given', async () => {
+      mockCompanyMemberModel.findAll.mockResolvedValue([{ companyId: 5 }, { companyId: 7 }]);
+
+      await service.findForUser(1, {});
+
+      expect(mockApplicationModel.findAll).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: expect.arrayContaining([
+            expect.objectContaining({ where: { companyId: [5, 7] } }),
+          ]),
+        }),
+      );
     });
   });
 });

@@ -1,39 +1,95 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { UnauthorizedException } from '@nestjs/common';
 import { ApplicationController } from './application.controller';
 import { ApplicationService } from '@/modules/application/services/application.service';
+import { ApplicationNotificationService } from '@/modules/notification/application/application-notification.service';
 import { ApplicationStatus } from '@/modules/application/models/application.model';
-import { UnauthorizedException } from '@nestjs/common';
 import type { JwtPayload } from '@/decorators/current-user.decorator';
-
-const mockApplicationService = {
-  checkEligibility: jest.fn(),
-  apply: jest.fn(),
-  getMyApplications: jest.fn(),
-  getApplicationsByPublication: jest.fn(),
-  updateStatus: jest.fn(),
-  cancel: jest.fn(),
-};
 
 describe('ApplicationController', () => {
   let controller: ApplicationController;
+  let mockApplicationService: {
+    findForUser: jest.Mock;
+    assertMemberOfPublicationCompany: jest.Mock;
+    checkEligibility: jest.Mock;
+    apply: jest.Mock;
+    getMyApplications: jest.Mock;
+    updateStatus: jest.Mock;
+    cancel: jest.Mock;
+  };
+  let mockApplicationNotificationService: {
+    resetUnseenCount: jest.Mock;
+    getUnseenCount: jest.Mock;
+  };
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    mockApplicationService = {
+      findForUser: jest.fn().mockResolvedValue([{ id: 1 }]),
+      assertMemberOfPublicationCompany: jest.fn().mockResolvedValue(5),
+      checkEligibility: jest.fn(),
+      apply: jest.fn(),
+      getMyApplications: jest.fn(),
+      updateStatus: jest.fn(),
+      cancel: jest.fn(),
+    };
+    mockApplicationNotificationService = {
+      resetUnseenCount: jest.fn().mockResolvedValue(undefined),
+      getUnseenCount: jest.fn().mockResolvedValue(3),
+    };
+
+    const moduleRef: TestingModule = await Test.createTestingModule({
       controllers: [ApplicationController],
       providers: [
-        {
-          provide: ApplicationService,
-          useValue: mockApplicationService,
-        },
+        { provide: ApplicationService, useValue: mockApplicationService },
+        { provide: ApplicationNotificationService, useValue: mockApplicationNotificationService },
       ],
     }).compile();
 
-    controller = module.get<ApplicationController>(ApplicationController);
-    jest.clearAllMocks();
+    controller = moduleRef.get<ApplicationController>(ApplicationController);
   });
+
+  afterEach(() => jest.clearAllMocks());
 
   it('doit être défini', () => {
     expect(controller).toBeDefined();
+  });
+
+  describe('get', () => {
+    it('returns the applications without resetting the counter when no publicationId is given', async () => {
+      const result = await controller.get({ sub: 1 }, {});
+
+      expect(result).toEqual([{ id: 1 }]);
+      expect(mockApplicationService.findForUser).toHaveBeenCalledWith(1, {});
+      expect(mockApplicationNotificationService.resetUnseenCount).not.toHaveBeenCalled();
+    });
+
+    it('resets the unseen counter when publicationId is given', async () => {
+      await controller.get({ sub: 1 }, { publicationId: 10 });
+
+      expect(mockApplicationNotificationService.resetUnseenCount).toHaveBeenCalledWith(10);
+    });
+
+    it('doit lever UnauthorizedException si user est absent', async () => {
+      await expect(controller.get(undefined as unknown as JwtPayload, {})).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('getUnreadCount', () => {
+    it('checks authorization then returns the unseen count', async () => {
+      const result = await controller.getUnreadCount({ sub: 1 }, { publicationId: 10 });
+
+      expect(mockApplicationService.assertMemberOfPublicationCompany).toHaveBeenCalledWith(1, 10);
+      expect(mockApplicationNotificationService.getUnseenCount).toHaveBeenCalledWith(10);
+      expect(result).toEqual({ count: 3 });
+    });
+
+    it('doit lever UnauthorizedException si user est absent', async () => {
+      await expect(
+        controller.getUnreadCount(undefined as unknown as JwtPayload, { publicationId: 10 }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
   });
 
   describe('checkEligibility', () => {
@@ -82,17 +138,6 @@ describe('ApplicationController', () => {
       const res = await controller.getMyApplications({ sub: 42 });
 
       expect(mockApplicationService.getMyApplications).toHaveBeenCalledWith(42);
-      expect(res).toEqual([]);
-    });
-  });
-
-  describe('getApplicationsByPublication', () => {
-    it('doit appeler ApplicationService.getApplicationsByPublication', async () => {
-      mockApplicationService.getApplicationsByPublication.mockResolvedValue([]);
-
-      const res = await controller.getApplicationsByPublication({ sub: 42 }, 15);
-
-      expect(mockApplicationService.getApplicationsByPublication).toHaveBeenCalledWith(42, 15);
       expect(res).toEqual([]);
     });
   });
