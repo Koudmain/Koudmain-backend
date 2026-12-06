@@ -10,6 +10,7 @@ import { User } from '@/modules/users/models/user.model';
 import { ConversationSetting } from '@/modules/chat/models/conversation-setting.model';
 import { CompanyMember } from '@/modules/companies/models/company-member.model';
 import { Publication } from '@/modules/publication/models/publication.model';
+import { runAsSystem } from '@/common/audit.interceptor';
 
 @Injectable()
 export class ChatService {
@@ -49,6 +50,10 @@ export class ChatService {
     });
 
     if (!conv) throw new NotFoundException('Conversation introuvable');
+
+    await runAsSystem(() =>
+      this.conversationModel.update({ updated_at: new Date() }, { where: { id: conversationId } }),
+    );
 
     const targetUserIds = new Set<number>();
 

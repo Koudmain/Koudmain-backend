@@ -12,6 +12,8 @@ import type { JwtPayload } from '@/decorators/current-user.decorator';
 
 const currentUserId = new AsyncLocalStorage<number | undefined>();
 
+export const runAsSystem = <T>(fn: () => T): T => currentUserId.run(undefined, fn);
+
 const attributesForColumns = (model: ModelCtor, columns: string[]) =>
   Object.entries(model.getAttributes())
     .filter(([, attribute]) => columns.includes(attribute.field ?? ''))
