@@ -1,6 +1,6 @@
 import { Table, Column, Model, DataType, BeforeSave } from 'sequelize-typescript';
 
-@Table({ tableName: 'address', timestamps: false })
+@Table({ tableName: 'address', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class Address extends Model {
   @Column({ primaryKey: true, autoIncrement: true, type: DataType.INTEGER })
   declare id: number;
@@ -10,6 +10,12 @@ export class Address extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 
   @Column(DataType.STRING(10))
   declare street_number: string;

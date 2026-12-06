@@ -167,7 +167,6 @@ export class ChatService {
       },
       defaults: {
         status: 'active',
-        updated_at: new Date(),
       },
     });
 

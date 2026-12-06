@@ -17,7 +17,7 @@ import { WorkerExperience } from '@/modules/workers/models/worker-experience.mod
 import { WorkerFormation } from '@/modules/workers/models/worker-formation.model';
 import { WorkerVerification } from '@/modules/workers/models/worker-verification.model';
 
-@Table({ tableName: 'worker_profile', timestamps: false })
+@Table({ tableName: 'worker_profile', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class WorkerProfile extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -52,6 +52,9 @@ export class WorkerProfile extends Model {
 
   @Column({ field: 'created_at', type: DataType.DATE })
   declare createdAt: Date;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
 
   @BelongsToMany(() => SkillCategory, () => WorkerJob)
   declare skillCategories: SkillCategory[];

@@ -13,7 +13,7 @@ import { PublicationSkill } from '@/modules/publication/models/publication-skill
 import { IsOptional, IsString } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-@Table({ tableName: 'skill', timestamps: false })
+@Table({ tableName: 'skill', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class Skill extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -23,6 +23,12 @@ export class Skill extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 
   @Column({ type: DataType.STRING, unique: true })
   declare name: string;

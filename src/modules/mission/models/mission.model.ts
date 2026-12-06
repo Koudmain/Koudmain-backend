@@ -10,7 +10,7 @@ export enum MissionStatus {
   CANCELLED = 'Cancelled',
 }
 
-@Table({ tableName: 'mission', timestamps: false })
+@Table({ tableName: 'mission', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class Mission extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -20,6 +20,12 @@ export class Mission extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 
   @ForeignKey(() => Publication)
   @Column({ field: 'publication_id', type: DataType.INTEGER })
