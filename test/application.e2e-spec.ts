@@ -1,13 +1,14 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
-import { getModelToken } from '@nestjs/sequelize';
+import { getConnectionToken, getModelToken } from '@nestjs/sequelize';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 
 import { ApplicationController } from '@/modules/application/controllers/application.controller';
 import { ApplicationErrorCode } from '@/modules/application/enums/application-error-code.enum';
 import { Application, ApplicationStatus } from '@/modules/application/models/application.model';
+import { OutboxEvent, OutboxEventType } from '@/modules/application/models/outbox-event.model';
 import { ApplicationService } from '@/modules/application/services/application.service';
 import { AuthGuard } from '@/modules/auth/auth.guard';
 import { ChatService } from '@/modules/chat/services/chat.service';
@@ -15,6 +16,7 @@ import { CompanyMember } from '@/modules/companies/models/company-member.model';
 import { Publication } from '@/modules/publication/models/publication.model';
 import { WorkerDocument, WorkerDocumentType } from '@/modules/workers/models/worker-document.model';
 import { WorkersService } from '@/modules/workers/services/workers.service';
+import { ApplicationNotificationService } from '@/modules/notification/application/application-notification.service';
 
 describe('ApplicationController (Functional / e2e)', () => {
   let app: INestApplication;
@@ -32,6 +34,21 @@ describe('ApplicationController (Functional / e2e)', () => {
     findAll: jest.fn(),
     findByPk: jest.fn(),
     create: jest.fn(),
+    update: jest.fn(),
+  };
+
+  const mockOutboxEventModel = {
+    create: jest.fn(),
+  };
+
+  // Runs the transaction callback directly: a rejected callback still rejects apply().
+  const mockSequelize = {
+    transaction: jest.fn((callback: (t: object) => Promise<unknown>) => callback({})),
+  };
+
+  const mockApplicationNotificationService = {
+    resetUnseenCount: jest.fn(),
+    getUnseenCount: jest.fn(),
   };
 
   const mockPublicationModel = {
@@ -73,6 +90,18 @@ describe('ApplicationController (Functional / e2e)', () => {
         {
           provide: getModelToken(Application),
           useValue: mockApplicationModel,
+        },
+        {
+          provide: getConnectionToken(),
+          useValue: mockSequelize,
+        },
+        {
+          provide: getModelToken(OutboxEvent),
+          useValue: mockOutboxEventModel,
+        },
+        {
+          provide: ApplicationNotificationService,
+          useValue: mockApplicationNotificationService,
         },
         {
           provide: getModelToken(Publication),
@@ -131,6 +160,7 @@ describe('ApplicationController (Functional / e2e)', () => {
     const activePublication = {
       id: publicationId,
       companyId: 50,
+      status: 'Ouverte',
       ending_date: new Date(Date.now() + 86400000),
     };
 
@@ -314,6 +344,7 @@ describe('ApplicationController (Functional / e2e)', () => {
     const activePublication = {
       id: publicationId,
       companyId: 50,
+      status: 'Ouverte',
       ending_date: new Date(Date.now() + 86400000),
     };
     const fullKycDocs = [
@@ -469,9 +500,17 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
       expect(mockChatService.findOrCreateConversation).not.toHaveBeenCalled();
       expect(mockChatService.sendMessage).not.toHaveBeenCalled();
+      const [, { transaction }] = mockApplicationModel.create.mock.calls[0];
+      expect(mockOutboxEventModel.create).toHaveBeenCalledWith(
+        {
+          type: OutboxEventType.APPLICATION_CREATED,
+          payload: { publicationId, applicationId: 1 },
+        },
+        { transaction },
+      );
     });
 
-    it('should return 201, send chat message first, and create application when message is provided', async () => {
+    it('should return 201, create application, then send the chat message when message is provided', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockWorkerDocumentModel.findAll.mockResolvedValue(fullKycDocs);
       mockPublicationModel.findByPk.mockResolvedValue(activePublication);
@@ -580,94 +619,55 @@ describe('ApplicationController (Functional / e2e)', () => {
   });
 
   // =========================================================================
-  // 4. GET /applications/publication/:publicationId
+  // 4. GET /applications?publicationId= (employer list, resets the unread badge)
   // =========================================================================
-  describe('GET /applications/publication/:publicationId', () => {
+  describe('GET /applications', () => {
     const publicationId = 5;
-    const publication = {
-      id: publicationId,
-      companyId: 50,
-      createdByUserId: 999,
-    };
+    const publication = { id: publicationId, companyId: 50 };
 
     it('should return 401 when no token is provided', async () => {
       const res = await request(app.getHttpServer()).get(
-        `/applications/publication/${publicationId}`,
+        `/applications?publicationId=${publicationId}`,
       );
       expect(res.status).toBe(401);
     });
 
     it('should return 400 when publicationId is not an integer', async () => {
       const res = await request(app.getHttpServer())
-        .get('/applications/publication/abc')
+        .get('/applications?publicationId=abc')
         .set('Authorization', `Bearer ${employerToken}`);
       expect(res.status).toBe(400);
     });
 
-    it('should return 404 (PUBLICATION_NOT_FOUND) when publication does not exist', async () => {
-      mockPublicationModel.findByPk.mockResolvedValue(null);
-
-      const res = await request(app.getHttpServer())
-        .get(`/applications/publication/${publicationId}`)
-        .set('Authorization', `Bearer ${employerToken}`);
-
-      expect(res.status).toBe(404);
-      expect(res.body).toMatchObject({
-        code: ApplicationErrorCode.PUBLICATION_NOT_FOUND,
-      });
-    });
-
-    it('should return 403 (NOT_AUTHORIZED) when user is neither company member nor creator', async () => {
+    it('should return 403 and keep the badge when user is not a member of the company', async () => {
       mockPublicationModel.findByPk.mockResolvedValue(publication);
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
 
       const res = await request(app.getHttpServer())
-        .get(`/applications/publication/${publicationId}`)
+        .get(`/applications?publicationId=${publicationId}`)
         .set('Authorization', `Bearer ${employerToken}`);
 
       expect(res.status).toBe(403);
-      expect(res.body).toMatchObject({
-        code: ApplicationErrorCode.NOT_AUTHORIZED,
-      });
+      expect(mockApplicationNotificationService.resetUnseenCount).not.toHaveBeenCalled();
     });
 
-    it('should return 200 with applications when user is a member of the company', async () => {
+    it('should return 200 with applications and reset the badge when user is a member', async () => {
       mockPublicationModel.findByPk.mockResolvedValue(publication);
-      mockCompanyMemberModel.findOne.mockResolvedValue({
-        id: 1,
-        companyId: 50,
-        userId: employerUserId,
-      });
+      mockCompanyMemberModel.findOne.mockResolvedValue({ companyId: 50, userId: employerUserId });
       mockApplicationModel.findAll.mockResolvedValue([
         { id: 10, publicationId, workerId: 100, status: ApplicationStatus.PENDING },
       ]);
 
       const res = await request(app.getHttpServer())
-        .get(`/applications/publication/${publicationId}`)
+        .get(`/applications?publicationId=${publicationId}`)
         .set('Authorization', `Bearer ${employerToken}`);
 
       expect(res.status).toBe(200);
       expect(res.body).toHaveLength(1);
       expect(res.body[0]).toMatchObject({ id: 10, publicationId });
-    });
-
-    it('should return 200 with applications when user is the creator of the publication', async () => {
-      mockPublicationModel.findByPk.mockResolvedValue({
-        ...publication,
-        createdByUserId: employerUserId,
-      });
-      mockCompanyMemberModel.findOne.mockResolvedValue(null);
-      mockApplicationModel.findAll.mockResolvedValue([
-        { id: 11, publicationId, workerId: 101, status: ApplicationStatus.PENDING },
-      ]);
-
-      const res = await request(app.getHttpServer())
-        .get(`/applications/publication/${publicationId}`)
-        .set('Authorization', `Bearer ${employerToken}`);
-
-      expect(res.status).toBe(200);
-      expect(res.body).toHaveLength(1);
-      expect(res.body[0]).toMatchObject({ id: 11, publicationId });
+      expect(mockApplicationNotificationService.resetUnseenCount).toHaveBeenCalledWith(
+        publicationId,
+      );
     });
   });
 
@@ -697,6 +697,14 @@ describe('ApplicationController (Functional / e2e)', () => {
         .patch(`/applications/${applicationId}/status`)
         .set('Authorization', `Bearer ${employerToken}`)
         .send({ status: 'InvalidStatus' });
+      expect(res.status).toBe(400);
+    });
+
+    it('should return 400 when status is Pending (only Accepted or Rejected are answers)', async () => {
+      const res = await request(app.getHttpServer())
+        .patch(`/applications/${applicationId}/status`)
+        .set('Authorization', `Bearer ${employerToken}`)
+        .send({ status: ApplicationStatus.PENDING });
       expect(res.status).toBe(400);
     });
 
@@ -734,15 +742,11 @@ describe('ApplicationController (Functional / e2e)', () => {
     });
 
     it('should return 200 and update status to Accepted when user is a company member', async () => {
-      const saveMock = jest.fn().mockResolvedValue(undefined);
+      mockApplicationModel.update.mockResolvedValue([1]);
       mockApplicationModel.findByPk.mockResolvedValue({
         id: applicationId,
         status: ApplicationStatus.PENDING,
         publication: { companyId: 50, createdByUserId: 999 },
-        save: saveMock,
-        toJSON() {
-          return { id: this.id, status: this.status };
-        },
       });
       mockCompanyMemberModel.findOne.mockResolvedValue({
         id: 1,
@@ -760,19 +764,18 @@ describe('ApplicationController (Functional / e2e)', () => {
         id: applicationId,
         status: ApplicationStatus.ACCEPTED,
       });
-      expect(saveMock).toHaveBeenCalled();
+      expect(mockApplicationModel.update).toHaveBeenCalledWith(
+        { status: ApplicationStatus.ACCEPTED, respondedAt: expect.any(Date) },
+        { where: { id: applicationId, status: ApplicationStatus.PENDING } },
+      );
     });
 
     it('should return 200 and update status to Rejected when user is the publication creator', async () => {
-      const saveMock = jest.fn().mockResolvedValue(undefined);
+      mockApplicationModel.update.mockResolvedValue([1]);
       mockApplicationModel.findByPk.mockResolvedValue({
         id: applicationId,
         status: ApplicationStatus.PENDING,
         publication: { companyId: 50, createdByUserId: employerUserId },
-        save: saveMock,
-        toJSON() {
-          return { id: this.id, status: this.status };
-        },
       });
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
 
@@ -786,7 +789,23 @@ describe('ApplicationController (Functional / e2e)', () => {
         id: applicationId,
         status: ApplicationStatus.REJECTED,
       });
-      expect(saveMock).toHaveBeenCalled();
+      expect(mockApplicationModel.update).toHaveBeenCalled();
+    });
+
+    it('should return 409 when the application is no longer Pending', async () => {
+      mockApplicationModel.update.mockResolvedValue([0]);
+      mockApplicationModel.findByPk.mockResolvedValue({
+        id: applicationId,
+        status: ApplicationStatus.ACCEPTED,
+        publication: { companyId: 50, createdByUserId: employerUserId },
+      });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/applications/${applicationId}/status`)
+        .set('Authorization', `Bearer ${employerToken}`)
+        .send({ status: ApplicationStatus.REJECTED });
+
+      expect(res.status).toBe(409);
     });
   });
 

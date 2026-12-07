@@ -405,9 +405,9 @@ export class ApplicationService {
       });
     }
 
-    // shortcut: destroying the application cascades notification_delivery rows and does not
-    // decrement the Redis counter publication:{id}:unseen_applications (accepted limitation:
-    // the badge resets when the employer opens the publication's applications list).
+    // shortcut: destroying the application cascades notification_delivery rows and leaves its id
+    // in the Redis set publication:{id}:unseen_application_ids, so the badge still counts it until
+    // the employer opens the list; SREM it here if cancel/re-apply loops become a problem.
     await application.destroy();
     return { message: 'Candidature annulée avec succès' };
   }
