@@ -20,8 +20,6 @@ export class ApplicationNotificationService {
     applicationId: number,
     outboxEventId: number,
   ): Promise<void> {
-    // Un ensemble d'ids et pas un compteur : un événement rejoué (échec plus bas, doublon
-    // du relais, crash avant l'ack) ne compte pas deux fois la même candidature.
     const unseenCount = await this.redisService.addToSet(
       this.unseenKey(publicationId),
       String(applicationId),
@@ -67,8 +65,6 @@ export class ApplicationNotificationService {
     return this.redisService.setSize(this.unseenKey(publicationId));
   }
 
-  // Nouveau nom : l'ancienne clé `unseen_applications` était un compteur (chaîne), un
-  // SADD dessus échouerait en WRONGTYPE.
   private unseenKey(publicationId: number): string {
     return `publication:${publicationId}:unseen_application_ids`;
   }

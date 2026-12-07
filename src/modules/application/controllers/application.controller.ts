@@ -29,12 +29,8 @@ export class ApplicationController {
   })
   @ApiResponse({ status: 200, description: 'Candidatures récupérées avec succès.' })
   async get(@Request() req: RequestWithUser, @Query() query: GetApplicationsQueryDto) {
-    // Seule la vue qui montre les candidatures en attente les a "vues" : l'onglet
-    // Acceptées/Refusées ne doit pas effacer le badge.
     const showsPendingApplications = !query.status || query.status === ApplicationStatus.PENDING;
     if (query.publicationId && showsPendingApplications) {
-      // Avant la lecture : une candidature arrivée entre les deux reste comptée (au pire
-      // une de trop) au lieu d'être effacée du badge sans être dans la liste renvoyée.
       await this.applicationService.assertMemberOfPublicationCompany(
         req.user.sub,
         query.publicationId,
