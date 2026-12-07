@@ -102,9 +102,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Entrées lues mais pas encore ackées, tous consumers confondus, inactives depuis au
-   * moins `minIdleMs` : échec de traitement, ou instance arrêtée en plein travail.
-   * `deliveryCount` est tenu par Redis (+1 à chaque lecture / XCLAIM). Redis ≥ 6.2.
+   * Return the entries reads but not ack yet & inactive for at least  `minIdleMs`.
+   * `deliveryCount` is handle by Redis
    */
   async getStalePendingEntries(
     stream: string,
@@ -124,10 +123,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return result.map(([id, , , deliveryCount]) => ({ id, deliveryCount }));
   }
 
-  /**
-   * Prend la main sur ces entrées, seulement si elles sont toujours inactives depuis
-   * `minIdleMs` : si une autre instance vient de les reprendre, elles ne sont pas renvoyées.
-   */
   async claimStreamEntries(
     stream: string,
     group: string,
@@ -150,12 +145,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   private parseEntries(entries: [string, string[] | null][]): StreamEntry[] {
-    return (
-      entries
-        // Entrée supprimée du stream entre-temps : plus rien à traiter.
-        .filter((entry): entry is [string, string[]] => entry[1] !== null)
-        .map(([id, flatFields]) => ({ id, fields: this.flatFieldsToObject(flatFields) }))
-    );
+    return entries
+      .filter((entry): entry is [string, string[]] => entry[1] !== null)
+      .map(([id, flatFields]) => ({ id, fields: this.flatFieldsToObject(flatFields) }));
   }
 
   private flatFieldsToObject(flatFields: string[]): Record<string, string> {
