@@ -20,6 +20,7 @@ import { UpdateApplicationStatusDto } from '@/modules/application/dto/update-app
 import { CheckEligibilityResponseDto } from '@/modules/application/dto/check-eligibility-response.dto';
 import { GetApplicationsQueryDto } from '@/modules/application/dto/get-applications-query.dto';
 import { UnreadCountQueryDto } from '@/modules/application/dto/unread-count-query.dto';
+import { ApplicationStatus } from '@/modules/application/models/application.model';
 import { currentUser } from '@/decorators/current-user.decorator';
 import type { JwtPayload } from '@/decorators/current-user.decorator';
 import { Roles } from '@/decorators/roles.decorator';
@@ -39,20 +40,23 @@ export class ApplicationController {
     summary: 'Lister les candidatures (réconciliation)',
     description:
       'Source de vérité en cas de notification (push/WebSocket) perdue. Filtrable par statut et/ou publication. ' +
-      'Consulter une publication précise remet son compteur de non-lus à zéro.',
+      "Consulter les candidatures en attente d'une publication (sans statut, ou status=Pending) remet son compteur de non-lus à zéro.",
   })
   @ApiResponse({ status: 200, description: 'Candidatures récupérées avec succès.' })
   async get(@currentUser() user: JwtPayload, @Query() query: GetApplicationsQueryDto) {
     if (!user?.sub) {
       throw new UnauthorizedException('Utilisateur non authentifié');
     }
-    const applications = await this.applicationService.findForUser(Number(user.sub), query);
-
-    if (query.publicationId) {
+    const showsPendingApplications = !query.status || query.status === ApplicationStatus.PENDING;
+    if (query.publicationId && showsPendingApplications) {
+      await this.applicationService.assertMemberOfPublicationCompany(
+        Number(user.sub),
+        query.publicationId,
+      );
       await this.applicationNotificationService.resetUnseenCount(query.publicationId);
     }
 
-    return applications;
+    return this.applicationService.findForUser(Number(user.sub), query);
   }
 
   @Get('unread-count')

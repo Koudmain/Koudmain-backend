@@ -30,10 +30,13 @@ describe('RedisService', () => {
       get: jest.fn().mockResolvedValue('mock-value'),
       del: jest.fn().mockResolvedValue(1),
       xadd: jest.fn().mockResolvedValue('1700000000000-0'),
-      incr: jest.fn().mockResolvedValue(1),
+      sadd: jest.fn().mockResolvedValue(1),
+      scard: jest.fn().mockResolvedValue(1),
       xgroup: jest.fn().mockResolvedValue('OK'),
       xreadgroup: jest.fn().mockResolvedValue(null),
       xack: jest.fn().mockResolvedValue(1),
+      xpending: jest.fn().mockResolvedValue([]),
+      xclaim: jest.fn().mockResolvedValue([]),
     }));
 
     const module: TestingModule = await Test.createTestingModule({
@@ -112,12 +115,16 @@ describe('RedisService', () => {
     expect(result).toBe('1700000000000-0');
   });
 
-  it('should call incr and return the new value', async () => {
-    const result = await service.incr('publication:1:unseen_applications');
-    expect(jest.mocked(mockRedisClient.incr)).toHaveBeenCalledWith(
-      'publication:1:unseen_applications',
+  it('should add a member to a set and return the set size', async () => {
+    (mockRedisClient.scard as jest.Mock).mockResolvedValueOnce(2);
+
+    const result = await service.addToSet('publication:1:unseen_application_ids', '42');
+
+    expect(jest.mocked(mockRedisClient.sadd)).toHaveBeenCalledWith(
+      'publication:1:unseen_application_ids',
+      '42',
     );
-    expect(result).toBe(1);
+    expect(result).toBe(2);
   });
 
   it('should create the consumer group with MKSTREAM', async () => {
@@ -185,20 +192,51 @@ describe('RedisService', () => {
     expect(result).toEqual([]);
   });
 
-  it('should read the pending entries list with id "0"', async () => {
-    await service.readPendingStreamEntries(
+  it('should list stale pending entries with their delivery count (XPENDING IDLE)', async () => {
+    (mockRedisClient.xpending as jest.Mock).mockResolvedValueOnce([['1-0', 'host-a-1', 45000, 3]]);
+
+    const result = await service.getStalePendingEntries(
       'outbox-events',
       'notification-service',
-      'notification-service',
+      30000,
+      10,
     );
-    expect(jest.mocked(mockRedisClient.xreadgroup)).toHaveBeenCalledWith(
-      'GROUP',
-      'notification-service',
-      'notification-service',
-      'STREAMS',
+
+    expect(jest.mocked(mockRedisClient.xpending)).toHaveBeenCalledWith(
       'outbox-events',
-      '0',
+      'notification-service',
+      'IDLE',
+      30000,
+      '-',
+      '+',
+      10,
     );
+    expect(result).toEqual([{ id: '1-0', deliveryCount: 3 }]);
+  });
+
+  it('should claim entries with XCLAIM and skip the ones deleted from the stream', async () => {
+    (mockRedisClient.xclaim as jest.Mock).mockResolvedValueOnce([
+      ['1-0', ['type', 'APPLICATION_CREATED']],
+      ['2-0', null],
+    ]);
+
+    const result = await service.claimStreamEntries(
+      'outbox-events',
+      'notification-service',
+      'host-b-2',
+      30000,
+      ['1-0', '2-0'],
+    );
+
+    expect(jest.mocked(mockRedisClient.xclaim)).toHaveBeenCalledWith(
+      'outbox-events',
+      'notification-service',
+      'host-b-2',
+      30000,
+      '1-0',
+      '2-0',
+    );
+    expect(result).toEqual([{ id: '1-0', fields: { type: 'APPLICATION_CREATED' } }]);
   });
 
   it('should call xack with the given entry id', async () => {

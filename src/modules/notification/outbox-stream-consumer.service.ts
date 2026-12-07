@@ -1,3 +1,4 @@
+import { hostname } from 'os';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { RedisService, StreamEntry } from '@/shared/redis/redis.service';
 import { OutboxEventType } from '@/modules/application/models/outbox-event.model';
@@ -6,15 +7,17 @@ import { OUTBOX_EVENT_HANDLERS } from '@/modules/notification/notification.const
 import { OutboxEventHandler } from '@/modules/notification/outbox-event-handler.interface';
 
 const GROUP_NAME = 'notification-service';
-const CONSUMER_NAME = 'notification-service';
+export const CONSUMER_NAME = `${hostname()}-${process.pid}`; // unique name
 const BLOCK_MS = 5_000;
 const RETRY_DELAY_MS = 2_000;
+// Time before another instance takes over an entry non-ack
+const RETRY_AFTER_IDLE_MS = 30_000;
+const RETRY_BATCH_SIZE = 10;
 const MAX_DELIVERY_ATTEMPTS = 5;
 
 @Injectable()
 export class OutboxStreamConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxStreamConsumerService.name);
-  private readonly deliveryAttempts = new Map<string, number>();
   private readonly handlersByType: Map<OutboxEventType, OutboxEventHandler>;
   private isDestroyed = false;
   private loopPromise?: Promise<void>;
@@ -47,17 +50,7 @@ export class OutboxStreamConsumerService implements OnModuleInit, OnModuleDestro
   private async runLoop(): Promise<void> {
     while (!this.isDestroyed) {
       try {
-        const pending = await this.redisService.readPendingStreamEntries(
-          OUTBOX_STREAM_KEY,
-          GROUP_NAME,
-          CONSUMER_NAME,
-        );
-        if (pending.length > 0) {
-          for (const entry of pending) {
-            await this.handleEntry(entry);
-          }
-          continue;
-        }
+        if (await this.retryStaleEntries()) continue;
 
         const entries = await this.redisService.readNewStreamEntries(
           OUTBOX_STREAM_KEY,
@@ -75,6 +68,47 @@ export class OutboxStreamConsumerService implements OnModuleInit, OnModuleDestro
     }
   }
 
+  /**
+   * Takes the non-ack entries since RETRY_AFTER_IDLE_MS
+   * no matter the instance that reads them
+   * @returns true if there were entry that needs to be reprocess
+   */
+  private async retryStaleEntries(): Promise<boolean> {
+    const stale = await this.redisService.getStalePendingEntries(
+      OUTBOX_STREAM_KEY,
+      GROUP_NAME,
+      RETRY_AFTER_IDLE_MS,
+      RETRY_BATCH_SIZE,
+    );
+    if (stale.length === 0) return false;
+
+    const idsToRetry: string[] = [];
+    for (const { id, deliveryCount } of stale) {
+      if (deliveryCount >= MAX_DELIVERY_ATTEMPTS) {
+        this.logger.error(
+          `Giving up on outbox-events entry ${id} after ${deliveryCount} attempts, acking to unblock the stream`,
+        );
+        await this.redisService.ackStreamEntry(OUTBOX_STREAM_KEY, GROUP_NAME, id);
+      } else {
+        idsToRetry.push(id);
+      }
+    }
+
+    if (idsToRetry.length > 0) {
+      const entries = await this.redisService.claimStreamEntries(
+        OUTBOX_STREAM_KEY,
+        GROUP_NAME,
+        CONSUMER_NAME,
+        RETRY_AFTER_IDLE_MS,
+        idsToRetry,
+      );
+      for (const entry of entries) {
+        await this.handleEntry(entry);
+      }
+    }
+    return true;
+  }
+
   private async handleEntry(entry: StreamEntry): Promise<void> {
     try {
       const handler = this.handlersByType.get(entry.fields.type as OutboxEventType);
@@ -83,23 +117,10 @@ export class OutboxStreamConsumerService implements OnModuleInit, OnModuleDestro
         await handler.handle(payload, Number(entry.fields.id));
       }
       await this.redisService.ackStreamEntry(OUTBOX_STREAM_KEY, GROUP_NAME, entry.id);
-      this.deliveryAttempts.delete(entry.id);
     } catch (err) {
-      const attempts = (this.deliveryAttempts.get(entry.id) ?? 0) + 1;
-
-      if (attempts >= MAX_DELIVERY_ATTEMPTS) {
-        this.logger.error(
-          `Giving up on outbox-events entry ${entry.id} after ${attempts} attempts, acking to unblock the stream`,
-          err,
-        );
-        await this.redisService.ackStreamEntry(OUTBOX_STREAM_KEY, GROUP_NAME, entry.id);
-        this.deliveryAttempts.delete(entry.id);
-        return;
-      }
-
-      this.deliveryAttempts.set(entry.id, attempts);
+      // Not ack the entry's status keeps in pending
       this.logger.error(
-        `Failed to process outbox-events entry ${entry.id} (attempt ${attempts})`,
+        `Failed to process outbox-events entry ${entry.id}, retry in ${RETRY_AFTER_IDLE_MS / 1000}s`,
         err,
       );
     }

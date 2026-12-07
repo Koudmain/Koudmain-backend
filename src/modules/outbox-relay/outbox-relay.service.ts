@@ -96,6 +96,8 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
       do {
         processedCount = await this.relayBatch();
       } while (processedCount === BATCH_SIZE);
+    } catch (err) {
+      this.logger.error('Outbox relay pass failed, retrying on next poll', err);
     } finally {
       this.isProcessing = false;
     }
@@ -112,6 +114,7 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
         skipLocked: true,
       });
 
+      const publishedIds: number[] = [];
       for (const event of pendingEvents) {
         try {
           await this.redisService.publishToStream(OUTBOX_STREAM_KEY, {
@@ -120,17 +123,21 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
             payload: JSON.stringify(event.payload),
             createdAt: event.createdAt.toISOString(),
           });
-
-          event.status = OutboxEventStatus.PUBLISHED;
-          event.publishedAt = new Date();
-          await event.save({ transaction });
+          publishedIds.push(event.id);
         } catch (err) {
-          // L'événement sera traité à la prochaine boucle
           this.logger.error(`Failed to publish outbox event ${event.id} to Redis Streams`, err);
+          break;
         }
       }
 
-      return pendingEvents.length;
+      if (publishedIds.length > 0) {
+        await this.outboxEventModel.update(
+          { status: OutboxEventStatus.PUBLISHED, publishedAt: new Date() },
+          { where: { id: publishedIds }, transaction },
+        );
+      }
+
+      return publishedIds.length === pendingEvents.length ? pendingEvents.length : 0;
     });
   }
 }

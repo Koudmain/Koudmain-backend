@@ -12,22 +12,11 @@ export class DeviceTokenService {
     token: string,
     platform: DeviceTokenPlatform,
   ): Promise<DeviceToken> {
-    const existing = await this.deviceTokenModel.findOne({ where: { token } });
-    if (existing) {
-      existing.userId = userId;
-      existing.platform = platform;
-      existing.updatedAt = new Date();
-      await existing.save();
-      return existing;
-    }
-
-    return this.deviceTokenModel.create({
-      userId,
-      token,
-      platform,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    const [deviceToken] = await this.deviceTokenModel.upsert(
+      { userId, token, platform, updatedAt: new Date() },
+      { conflictFields: ['token'] },
+    );
+    return deviceToken;
   }
 
   async getTokensByUserIds(userIds: number[]): Promise<DeviceToken[]> {

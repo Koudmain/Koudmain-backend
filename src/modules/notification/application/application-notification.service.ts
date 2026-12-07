@@ -20,7 +20,10 @@ export class ApplicationNotificationService {
     applicationId: number,
     outboxEventId: number,
   ): Promise<void> {
-    const unseenCount = await this.redisService.incr(this.unseenCountKey(publicationId));
+    const unseenCount = await this.redisService.addToSet(
+      this.unseenKey(publicationId),
+      String(applicationId),
+    );
     const isFirstUnseen = unseenCount === 1;
 
     this.logger.log(
@@ -55,15 +58,14 @@ export class ApplicationNotificationService {
   }
 
   async resetUnseenCount(publicationId: number): Promise<void> {
-    await this.redisService.del(this.unseenCountKey(publicationId));
+    await this.redisService.del(this.unseenKey(publicationId));
   }
 
   async getUnseenCount(publicationId: number): Promise<number> {
-    const value = await this.redisService.get(this.unseenCountKey(publicationId));
-    return value ? parseInt(value, 10) : 0;
+    return this.redisService.setSize(this.unseenKey(publicationId));
   }
 
-  private unseenCountKey(publicationId: number): string {
-    return `publication:${publicationId}:unseen_applications`;
+  private unseenKey(publicationId: number): string {
+    return `publication:${publicationId}:unseen_application_ids`;
   }
 }
