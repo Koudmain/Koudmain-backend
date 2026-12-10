@@ -13,7 +13,12 @@ export enum WorkerVerificationStatus {
   REJECTED = 'REJECTED',
 }
 
-@Table({ tableName: 'worker_verification', timestamps: false })
+@Table({
+  tableName: 'worker_verification',
+  timestamps: true,
+  createdAt: false,
+  updatedAt: 'updatedAt',
+})
 export class WorkerVerification extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -39,4 +44,7 @@ export class WorkerVerification extends Model {
 
   @Column({ field: 'created_at', type: DataType.DATE })
   declare createdAt: Date;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
 }

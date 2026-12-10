@@ -267,6 +267,8 @@ describe('AppController (e2e)', () => {
       name: standaloneCategoryName,
       createdAt: expect.any(String),
       createdBy: null,
+      updatedAt: expect.any(String),
+      updatedBy: null,
     });
   });
 
@@ -284,6 +286,8 @@ describe('AppController (e2e)', () => {
       name: standaloneCategoryName,
       createdAt: expect.any(String),
       createdBy: null,
+      updatedAt: expect.any(String),
+      updatedBy: null,
     });
   });
 });

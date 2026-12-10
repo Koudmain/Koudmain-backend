@@ -35,7 +35,6 @@ export class UsersService {
       {
         ...user,
         id: nextId,
-        updatedAt: user.updatedAt ?? new Date(),
       },
       { transaction: options?.transaction },
     );
