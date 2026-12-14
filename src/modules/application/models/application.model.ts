@@ -3,7 +3,7 @@ import { Publication } from '@/modules/publication/models/publication.model';
 import { WorkerProfile } from '@/modules/workers/models/worker-profile.model';
 import { Document } from '@/modules/document/models/document.model';
 
-@Table({ tableName: 'application', timestamps: false })
+@Table({ tableName: 'application', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class Application extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -30,6 +30,9 @@ export class Application extends Model {
 
   @Column({ field: 'created_at', type: DataType.DATE })
   declare createdAt: Date;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
 
   @BelongsTo(() => Publication)
   declare publication: Publication;

@@ -10,7 +10,7 @@ import {
 import { CompanyMember } from '@/modules/companies/models/company-member.model';
 import { Address } from '@/modules/address/address.model';
 
-@Table({ tableName: 'company', timestamps: false })
+@Table({ tableName: 'company', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class Company extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -20,6 +20,12 @@ export class Company extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 
   @Column({ type: DataType.STRING, allowNull: false })
   declare name: string;

@@ -2,7 +2,7 @@ import { Column, Model, Table, DataType, ForeignKey, BelongsTo } from 'sequelize
 import { User } from '@/modules/users/models/user.model';
 import { Company } from './company.model';
 
-@Table({ tableName: 'company_member', timestamps: false })
+@Table({ tableName: 'company_member', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class CompanyMember extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -12,6 +12,12 @@ export class CompanyMember extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 
   @ForeignKey(() => Company)
   @Column({ type: DataType.INTEGER, field: 'company_id' })

@@ -14,7 +14,7 @@ export enum PaymentReportStatus {
   RESOLVED = 'RESOLVED',
 }
 
-@Table({ tableName: 'payment_report', timestamps: false })
+@Table({ tableName: 'payment_report', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class PaymentReport extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -51,6 +51,9 @@ export class PaymentReport extends Model {
 
   @Column({ field: 'created_at', type: DataType.DATE })
   declare createdAt: Date;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
 
   @Column({ field: 'resolved_at', type: DataType.DATE, allowNull: true })
   declare resolvedAt: Date | null;

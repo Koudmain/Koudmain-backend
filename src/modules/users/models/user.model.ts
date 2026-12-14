@@ -6,7 +6,7 @@ export enum UserRole {
   EMPLOYER = 'EMPLOYER',
 }
 
-@Table({ tableName: 'user', timestamps: false })
+@Table({ tableName: 'user', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class User extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true })
   declare id: number;
@@ -49,4 +49,10 @@ export class User extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_at', type: DataType.DATE })
+  declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 }

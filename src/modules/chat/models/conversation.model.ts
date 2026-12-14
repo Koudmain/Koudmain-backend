@@ -13,7 +13,7 @@ import { Company } from '@/modules/companies/models/company.model';
 import { ConversationSetting } from './conversation-setting.model';
 import { Message } from './message.model';
 
-@Table({ tableName: 'conversation', timestamps: false })
+@Table({ tableName: 'conversation', timestamps: true, createdAt: false, updatedAt: 'updated_at' })
 export class Conversation extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -23,6 +23,9 @@ export class Conversation extends Model {
 
   @Column({ field: 'created_by', type: DataType.INTEGER })
   declare createdBy: number | null;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 
   @ForeignKey(() => Publication)
   @Column({ field: 'publication_id' })
