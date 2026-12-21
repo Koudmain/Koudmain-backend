@@ -16,7 +16,7 @@ import { EmailVerificationService } from '@/modules/auth/services/email-verifica
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { compare, hash } from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
-import { google } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
 import { User, UserRole } from '@/modules/users/models/user.model';
 import { InjectModel } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
@@ -51,7 +51,7 @@ const hashVerifier = (verifier: string) => createHash('sha256').update(verifier)
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
-  private googleClient = new google.auth.OAuth2(
+  private googleClient = new OAuth2Client(
     process.env.GOOGLE_OAUTH_CLIENT_ID,
     process.env.GOOGLE_OAUTH_CLIENT_SECRET,
     process.env.GOOGLE_OAUTH_REDIRECT_URI,
