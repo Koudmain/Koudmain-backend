@@ -20,8 +20,8 @@ repos:
         pass_filenames: true
 
       - id: betterleaks-docker
-        name: Detect hardcoded secrets (staged files)
-        description: Detect hardcoded secrets using Betterleaks on staged files only
+        name: Detect hardcoded secrets
+        description: Detect hardcoded secrets using Betterleaks (staged locally, commit range in CI)
         entry: >-
           bash -c 'set -o pipefail &&
           if [ -n "$PRE_COMMIT_FROM_REF" ] && [ -n "$PRE_COMMIT_TO_REF" ]; then
