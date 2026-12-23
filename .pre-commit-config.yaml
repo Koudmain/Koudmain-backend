@@ -30,7 +30,7 @@ repos:
           else
             git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
             docker run --rm -i -v "$PWD/.betterleaks.toml:/config.toml:ro" \
-            ghcr.io/betterleaks/betterleaks:v2 stdin --git-diff --config /config.toml --redact -l trace;
+            ghcr.io/betterleaks/betterleaks:v2 stdin --git-diff --config /config.toml --redact;
           fi'
         language: system
         pass_filenames: false
