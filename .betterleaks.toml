@@ -1,17 +1,21 @@
-[allowlist]
-description = "Global allowlist for tests, mock credentials, and CI configs"
-paths = [
-  '''test/.*''',
-  '''.*\.spec\.ts$''',
-  '''.*\.e2e-spec\.ts$''',
-  '''\.github/workflows/.*''',
-  '''script/.*''',
-  '''\.env\.example$'''
-]
-stopwords = [
-  "password123",
-  "redispassword",
-  "test-access-secret",
-  "test-refresh-secret",
-  "change-me"
-]
+# Global allowlist for tests, mock credentials, and CI configs
+filter = '''
+finding.secret in [
+    "Password123!",
+    "password123",
+    "fakepassword",
+    "hashed_password",
+    "new_hashed_password",
+    "random_hash",
+    "postgres",
+    "postgres-password",
+    "redis-password",
+    "redispassword",
+    "change-me",
+] || startsWithAny(finding.secret, [
+    "test-",
+])
+'''
+
+[extend]
+useDefault = true
