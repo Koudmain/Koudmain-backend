@@ -43,8 +43,9 @@ const mockGoogleClient = {
   verifyIdToken: jest.fn(),
 };
 
-jest.mock('googleapis', () => ({
-  google: { auth: { OAuth2: jest.fn(() => mockGoogleClient) } },
+jest.mock('google-auth-library', () => ({
+  ...jest.requireActual<typeof import('google-auth-library')>('google-auth-library'),
+  OAuth2Client: jest.fn(() => mockGoogleClient),
 }));
 
 describe('AuthService', () => {
