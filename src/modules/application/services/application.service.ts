@@ -88,12 +88,6 @@ export class ApplicationService {
     publicationId: number,
   ): Promise<CheckEligibilityResponseDto> {
     const worker = await this.workersService.getWorkerByUserId(userId);
-    if (!worker) {
-      throw new NotFoundException({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
-        message: 'Profil travailleur introuvable',
-      });
-    }
 
     const publication = await this.publicationModel.findByPk(publicationId);
     if (!publication) {
@@ -155,12 +149,6 @@ export class ApplicationService {
    */
   async apply(userId: number, dto: ApplyDto): Promise<Application> {
     const worker = await this.workersService.getWorkerByUserId(userId);
-    if (!worker) {
-      throw new NotFoundException({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
-        message: 'Profil travailleur introuvable',
-      });
-    }
 
     // Check if the worker has fully completed and verified their KYC
     const kycResult = await this.checkWorkerKyc(worker.id);
@@ -273,12 +261,6 @@ export class ApplicationService {
    */
   async getMyApplications(userId: number): Promise<Application[]> {
     const worker = await this.workersService.getWorkerByUserId(userId);
-    if (!worker) {
-      throw new NotFoundException({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
-        message: 'Profil travailleur introuvable',
-      });
-    }
 
     return this.applicationModel.findAll({
       where: { workerId: worker.id },
@@ -376,12 +358,6 @@ export class ApplicationService {
    */
   async cancel(userId: number, applicationId: number): Promise<{ message: string }> {
     const worker = await this.workersService.getWorkerByUserId(userId);
-    if (!worker) {
-      throw new NotFoundException({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
-        message: 'Profil travailleur introuvable',
-      });
-    }
 
     const application = await this.applicationModel.findByPk(applicationId);
     if (!application) {

@@ -226,8 +226,10 @@ describe('ApplicationService', () => {
       expect(mockApplicationModel.create).not.toHaveBeenCalled();
     });
 
-    it('doit lever NotFoundException si le worker n’existe pas', async () => {
-      mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
+    it('doit propager NotFoundException si le worker n’existe pas', async () => {
+      mockWorkersService.getWorkerByUserId.mockRejectedValue(
+        new NotFoundException('Profil Worker introuvable'),
+      );
 
       await expect(service.apply(userId, { publicationId: 5 })).rejects.toThrow(NotFoundException);
     });
@@ -329,8 +331,10 @@ describe('ApplicationService', () => {
       expect(result).toEqual({ canApply: true, completionPercentage: 100 });
     });
 
-    it('doit lever NotFoundException si profil worker introuvable', async () => {
-      mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
+    it('doit propager NotFoundException si profil worker introuvable', async () => {
+      mockWorkersService.getWorkerByUserId.mockRejectedValue(
+        new NotFoundException('Profil Worker introuvable'),
+      );
 
       await expect(service.checkEligibility(userId, publicationId)).rejects.toThrow(
         NotFoundException,

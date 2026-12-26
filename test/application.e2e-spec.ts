@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken } from '@nestjs/sequelize';
@@ -183,8 +183,10 @@ describe('ApplicationController (Functional / e2e)', () => {
       expect(res.status).toBe(400);
     });
 
-    it('should return 404 (WORKER_PROFILE_NOT_FOUND) when worker profile does not exist', async () => {
-      mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
+    it('should return 404 when worker profile does not exist', async () => {
+      mockWorkersService.getWorkerByUserId.mockRejectedValue(
+        new NotFoundException('Profil Worker introuvable'),
+      );
 
       const res = await request(app.getHttpServer())
         .get(`/applications/check/${publicationId}`)
@@ -192,7 +194,7 @@ describe('ApplicationController (Functional / e2e)', () => {
 
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
+        message: 'Profil Worker introuvable',
       });
     });
 
@@ -388,8 +390,10 @@ describe('ApplicationController (Functional / e2e)', () => {
       expect(res.status).toBe(400);
     });
 
-    it('should return 404 (WORKER_PROFILE_NOT_FOUND) when worker profile does not exist', async () => {
-      mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
+    it('should return 404 when worker profile does not exist', async () => {
+      mockWorkersService.getWorkerByUserId.mockRejectedValue(
+        new NotFoundException('Profil Worker introuvable'),
+      );
 
       const res = await request(app.getHttpServer())
         .post('/applications/apply')
@@ -398,7 +402,7 @@ describe('ApplicationController (Functional / e2e)', () => {
 
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
+        message: 'Profil Worker introuvable',
       });
     });
 
@@ -577,8 +581,10 @@ describe('ApplicationController (Functional / e2e)', () => {
       expect(res.status).toBe(401);
     });
 
-    it('should return 404 (WORKER_PROFILE_NOT_FOUND) when worker profile does not exist', async () => {
-      mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
+    it('should return 404 when worker profile does not exist', async () => {
+      mockWorkersService.getWorkerByUserId.mockRejectedValue(
+        new NotFoundException('Profil Worker introuvable'),
+      );
 
       const res = await request(app.getHttpServer())
         .get('/applications/me')
@@ -586,7 +592,7 @@ describe('ApplicationController (Functional / e2e)', () => {
 
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
+        message: 'Profil Worker introuvable',
       });
     });
 
@@ -838,8 +844,10 @@ describe('ApplicationController (Functional / e2e)', () => {
       expect(res.status).toBe(400);
     });
 
-    it('should return 404 (WORKER_PROFILE_NOT_FOUND) when worker profile does not exist', async () => {
-      mockWorkersService.getWorkerByUserId.mockResolvedValue(null);
+    it('should return 404 when worker profile does not exist', async () => {
+      mockWorkersService.getWorkerByUserId.mockRejectedValue(
+        new NotFoundException('Profil Worker introuvable'),
+      );
 
       const res = await request(app.getHttpServer())
         .delete(`/applications/${applicationId}`)
@@ -847,7 +855,7 @@ describe('ApplicationController (Functional / e2e)', () => {
 
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({
-        code: ApplicationErrorCode.WORKER_PROFILE_NOT_FOUND,
+        message: 'Profil Worker introuvable',
       });
     });
 
