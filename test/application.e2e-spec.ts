@@ -722,11 +722,11 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
     });
 
-    it('should return 403 (NOT_AUTHORIZED) when user is neither company member nor creator', async () => {
+    it('should return 403 (NOT_AUTHORIZED) when user is not a company member (even if publication creator)', async () => {
       mockApplicationModel.findByPk.mockResolvedValue({
         id: applicationId,
         status: ApplicationStatus.PENDING,
-        publication: { companyId: 50, createdByUserId: 999 },
+        publication: { companyId: 50, createdByUserId: employerUserId },
       });
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
 
@@ -770,14 +770,18 @@ describe('ApplicationController (Functional / e2e)', () => {
       );
     });
 
-    it('should return 200 and update status to Rejected when user is the publication creator', async () => {
+    it('should return 200 and update status to Rejected when user is a company member', async () => {
       mockApplicationModel.update.mockResolvedValue([1]);
       mockApplicationModel.findByPk.mockResolvedValue({
         id: applicationId,
         status: ApplicationStatus.PENDING,
         publication: { companyId: 50, createdByUserId: employerUserId },
       });
-      mockCompanyMemberModel.findOne.mockResolvedValue(null);
+      mockCompanyMemberModel.findOne.mockResolvedValue({
+        id: 1,
+        companyId: 50,
+        userId: employerUserId,
+      });
 
       const res = await request(app.getHttpServer())
         .patch(`/applications/${applicationId}/status`)
@@ -798,6 +802,11 @@ describe('ApplicationController (Functional / e2e)', () => {
         id: applicationId,
         status: ApplicationStatus.ACCEPTED,
         publication: { companyId: 50, createdByUserId: employerUserId },
+      });
+      mockCompanyMemberModel.findOne.mockResolvedValue({
+        id: 1,
+        companyId: 50,
+        userId: employerUserId,
       });
 
       const res = await request(app.getHttpServer())

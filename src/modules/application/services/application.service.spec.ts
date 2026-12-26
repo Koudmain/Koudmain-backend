@@ -461,10 +461,10 @@ describe('ApplicationService', () => {
       );
     });
 
-    it('doit lever ForbiddenException si l’utilisateur n’a pas les droits', async () => {
+    it('doit lever ForbiddenException si l’utilisateur n’est pas membre de l’entreprise (même s’il a créé l’offre)', async () => {
       const mockApp = {
         id: 1,
-        publication: { companyId: 2, createdByUserId: 999 },
+        publication: { companyId: 2, createdByUserId: 1 },
       };
       mockApplicationModel.findByPk.mockResolvedValue(mockApp);
       mockCompanyMemberModel.findOne.mockResolvedValue(null);
@@ -472,6 +472,7 @@ describe('ApplicationService', () => {
       await expect(service.updateStatus(1, 1, ApplicationStatus.ACCEPTED)).rejects.toThrow(
         ForbiddenException,
       );
+      expect(mockApplicationModel.update).not.toHaveBeenCalled();
     });
   });
 

@@ -337,7 +337,7 @@ export class ApplicationService {
       });
     }
 
-    // Verify rights: the user must be a member of the company or the creator of the publication
+    // Verify rights: the user must be a member of the company
     const isMember = await this.companyMemberModel.findOne({
       where: {
         companyId: application.publication.companyId,
@@ -345,7 +345,7 @@ export class ApplicationService {
       },
     });
 
-    if (!isMember && application.publication.createdByUserId !== userId) {
+    if (!isMember) {
       throw new ForbiddenException({
         code: ApplicationErrorCode.NOT_AUTHORIZED,
         message: "Vous n'êtes pas autorisé à modifier le statut de cette candidature",
