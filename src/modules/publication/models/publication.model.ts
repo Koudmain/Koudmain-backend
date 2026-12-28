@@ -15,7 +15,7 @@ import { Skill } from '@/modules/skill/models/skill.model';
 import { PublicationSkill } from './publication-skill.model';
 import { IsArray, IsNumber, IsOptional, IsString, IsBoolean } from 'class-validator';
 
-@Table({ tableName: 'publication', timestamps: false })
+@Table({ tableName: 'publication', timestamps: true, createdAt: false, updatedAt: 'updatedAt' })
 export class Publication extends Model {
   @Column({ type: DataType.INTEGER, primaryKey: true, autoIncrement: true })
   declare id: number;
@@ -73,6 +73,9 @@ export class Publication extends Model {
 
   @Column({ field: 'updated_at', type: DataType.DATE })
   declare updatedAt: Date;
+
+  @Column({ field: 'updated_by', type: DataType.INTEGER })
+  declare updatedBy: number | null;
 }
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';

@@ -59,7 +59,6 @@ describe('UsersService', () => {
 
       expect(mockUserModel.max).toHaveBeenCalledWith('id');
       expect(result.id).toBe(11);
-      expect(result.updatedAt).toBeInstanceOf(Date);
     });
 
     it('should use provided ID if present', async () => {

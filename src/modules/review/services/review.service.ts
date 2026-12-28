@@ -8,6 +8,7 @@ import { Company } from '@/modules/companies/models/company.model';
 import { WorkerProfile } from '@/modules/workers/models/worker-profile.model';
 import { CreateCompanyReviewDto, CreatePaymentReportDto } from '@/modules/review/dto/review.dto';
 import { buildRatingSummary } from '@/modules/review/review.utils';
+import { runAsSystem } from '@/common/audit.interceptor';
 
 @Injectable()
 export class ReviewService {
@@ -91,9 +92,11 @@ export class ReviewService {
     });
     const { average, count } = buildRatingSummary(reviews);
 
-    await this.companyModel.update(
-      { averageRating: average, reviewCount: count },
-      { where: { id: companyId } },
+    await runAsSystem(() =>
+      this.companyModel.update(
+        { averageRating: average, reviewCount: count },
+        { where: { id: companyId } },
+      ),
     );
   }
 }

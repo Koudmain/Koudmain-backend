@@ -21,6 +21,7 @@ type MockModel<T = unknown> = {
   findAll: jest.Mock;
   findOrCreate: jest.Mock;
   bulkCreate: jest.Mock;
+  update: jest.Mock;
 };
 
 interface ChatServiceMocks {
@@ -44,6 +45,7 @@ describe('ChatService', () => {
     findOne: jest.fn(),
     findOrCreate: jest.fn(),
     bulkCreate: jest.fn(),
+    update: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -91,6 +93,10 @@ describe('ChatService', () => {
       const result = await service.sendMessage(10, 1, 'Hello');
 
       expect(messageModel.create).toHaveBeenCalled();
+      expect(conversationModel.update).toHaveBeenCalledWith(
+        { updated_at: expect.any(Date) },
+        { where: { id: 1 } },
+      );
       expect(redisPubService.publishMessage).toHaveBeenCalledWith(
         expect.objectContaining({ receiver_id: 20 }),
       );
