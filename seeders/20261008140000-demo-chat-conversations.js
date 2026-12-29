@@ -306,6 +306,13 @@ module.exports = {
       workerRows.map((w) => [w.email, { workerProfileId: w.worker_profile_id, userId: w.user_id }]),
     );
 
+    const [existingConvs] = await queryInterface.sequelize.query(
+      `SELECT publication_id, worker_id FROM "conversation" WHERE company_id = ${companyId};`,
+    );
+    const existingConvKeys = new Set(
+      existingConvs.map((c) => `${c.publication_id}:${c.worker_id}`),
+    );
+
     const maxConvQuery = await queryInterface.sequelize.query(
       `SELECT MAX(id) as max_id FROM "conversation";`,
     );
@@ -325,7 +332,7 @@ module.exports = {
       const pubId = publicationIdByTitle.get(convData.publicationTitle);
       const worker = workerDataByEmail.get(convData.workerEmail);
 
-      if (!pubId || !worker) {
+      if (!pubId || !worker || existingConvKeys.has(`${pubId}:${worker.workerProfileId}`)) {
         continue;
       }
 

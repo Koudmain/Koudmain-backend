@@ -11,7 +11,7 @@ module.exports = {
     const [[existingLyonCount]] = await queryInterface.sequelize.query(
       `SELECT COUNT(*) AS count FROM address WHERE city = 'Lyon';`,
     );
-    if (Number(existingLyonCount?.count || 0) >= TOTAL_A_PRENDRE) {
+    if (Number(existingLyonCount?.count || 0) > 0) {
       console.log('Adresses de Lyon déjà présentes en base, seed ignoré.');
       return;
     }
