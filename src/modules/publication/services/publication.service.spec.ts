@@ -63,8 +63,11 @@ describe('PublicationService', () => {
     // Assert
     expect(result.id).toEqual(6);
     expect(result.title).toEqual('Test Publication');
+    expect(result.status).toEqual('Ouverte');
 
-    expect(mockPublicationModel.create).toHaveBeenCalledWith(expect.objectContaining({ id: 6 }));
+    expect(mockPublicationModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 6, status: 'Ouverte' }),
+    );
   });
 
   it('should create a publication and set its skills', async () => {

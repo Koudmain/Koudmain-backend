@@ -59,7 +59,7 @@ export class Publication extends Model {
   @Column({ type: DataType.DATE })
   declare ending_date: Date;
 
-  @Column({ type: DataType.STRING })
+  @Column({ type: DataType.STRING(50), allowNull: false, defaultValue: 'Ouverte' })
   declare status: string;
 
   @Column({ type: DataType.BIGINT, defaultValue: 0 })
