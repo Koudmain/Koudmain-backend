@@ -161,6 +161,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       id: publicationId,
       companyId: 50,
       status: 'Ouverte',
+      starting_date: new Date(Date.now() + 3600000),
       ending_date: new Date(Date.now() + 86400000),
     };
 
@@ -212,11 +213,13 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
     });
 
-    it('should return 200 with canApply: false and reason: OFFER_EXPIRED when offer is expired', async () => {
+    it('should return 200 with canApply: false and reason: OFFER_EXPIRED when offer has already started', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockPublicationModel.findByPk.mockResolvedValue({
         id: publicationId,
-        ending_date: new Date(Date.now() - 86400000),
+        status: 'Ouverte',
+        starting_date: new Date(Date.now() - 3 * 3600000),
+        ending_date: new Date(Date.now() + 86400000),
       });
 
       const res = await request(app.getHttpServer())
@@ -347,6 +350,7 @@ describe('ApplicationController (Functional / e2e)', () => {
       id: publicationId,
       companyId: 50,
       status: 'Ouverte',
+      starting_date: new Date(Date.now() + 3600000),
       ending_date: new Date(Date.now() + 86400000),
     };
     const fullKycDocs = [
@@ -442,12 +446,14 @@ describe('ApplicationController (Functional / e2e)', () => {
       });
     });
 
-    it('should return 400 (OFFER_EXPIRED) when publication has expired', async () => {
+    it('should return 400 (OFFER_EXPIRED) when publication has already started', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockWorkerDocumentModel.findAll.mockResolvedValue(fullKycDocs);
       mockPublicationModel.findByPk.mockResolvedValue({
         id: publicationId,
-        ending_date: new Date(Date.now() - 86400000),
+        status: 'Ouverte',
+        starting_date: new Date(Date.now() - 3 * 3600000),
+        ending_date: new Date(Date.now() + 86400000),
       });
 
       const res = await request(app.getHttpServer())

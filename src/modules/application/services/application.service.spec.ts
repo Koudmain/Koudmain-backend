@@ -104,7 +104,8 @@ describe('ApplicationService', () => {
       id: 5,
       companyId: 2,
       status: 'Ouverte',
-      ending_date: futureDate,
+      starting_date: futureDate,
+      ending_date: new Date(Date.now() + 1000 * 60 * 60 * 32),
     };
 
     it('doit créer la candidature et outbox_event dans la même transaction avec le payload exact', async () => {
@@ -241,6 +242,26 @@ describe('ApplicationService', () => {
       await expect(service.apply(userId, { publicationId: 5 })).rejects.toThrow(NotFoundException);
     });
 
+    it('doit lever BadRequestException avec code OFFER_EXPIRED si la mission a déjà commencé', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue({
+        id: 5,
+        status: 'Ouverte',
+        starting_date: new Date(Date.now() - 1000 * 60 * 60 * 3),
+        ending_date: futureDate,
+      });
+
+      try {
+        await service.apply(userId, { publicationId: 5 });
+        fail('Devrait lever une exception');
+      } catch (err: unknown) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect((err as BadRequestException).getResponse()).toMatchObject({
+          code: ApplicationErrorCode.OFFER_EXPIRED,
+        });
+      }
+    });
+
     it('doit lever BadRequestException avec code OFFER_EXPIRED si la publication a expiré', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
       mockPublicationModel.findByPk.mockResolvedValue({
@@ -314,7 +335,12 @@ describe('ApplicationService', () => {
     const userId = 1;
     const publicationId = 5;
     const workerProfile = { id: 10, userId };
-    const publication = { id: 5, status: 'Ouverte', ending_date: null };
+    const publication = {
+      id: 5,
+      status: 'Ouverte',
+      starting_date: new Date(Date.now() + 1000 * 60 * 60 * 24),
+      ending_date: null,
+    };
 
     it('doit retourner canApply: true si tout est valide', async () => {
       mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
@@ -348,6 +374,22 @@ describe('ApplicationService', () => {
       await expect(service.checkEligibility(userId, publicationId)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('doit retourner canApply: false avec OFFER_EXPIRED si la mission a déjà commencé', async () => {
+      mockWorkersService.getWorkerByUserId.mockResolvedValue(workerProfile);
+      mockPublicationModel.findByPk.mockResolvedValue({
+        id: 5,
+        status: 'Ouverte',
+        starting_date: new Date(Date.now() - 1000 * 60 * 60 * 3),
+        ending_date: new Date(Date.now() + 1000 * 60 * 60 * 5),
+      });
+
+      const result = await service.checkEligibility(userId, publicationId);
+      expect(result).toMatchObject({
+        canApply: false,
+        reason: ApplicationErrorCode.OFFER_EXPIRED,
+      });
     });
 
     it('doit retourner canApply: false avec OFFER_EXPIRED si offre expirée', async () => {

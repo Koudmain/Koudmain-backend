@@ -77,6 +77,15 @@ export class ApplicationService {
     };
   }
 
+  private isOfferUnavailable(publication: Publication): boolean {
+    const now = new Date();
+    return (
+      !OPEN_PUBLICATION_STATUSES.includes(publication.status) ||
+      (Boolean(publication.starting_date) && new Date(publication.starting_date) < now) ||
+      (Boolean(publication.ending_date) && new Date(publication.ending_date) < now)
+    );
+  }
+
   /**
    * Check if a worker is eligible to apply for a publication (KYC complete, open and not expired, not already applied).
    * @param userId - The ID of the user (worker) checking eligibility
@@ -97,11 +106,8 @@ export class ApplicationService {
       });
     }
 
-    // Check if the publication is still open and has not expired
-    if (
-      !OPEN_PUBLICATION_STATUSES.includes(publication.status) ||
-      (publication.ending_date && new Date(publication.ending_date) < new Date())
-    ) {
+    // Check if the publication is still open and has not started/expired
+    if (this.isOfferUnavailable(publication)) {
       return {
         canApply: false,
         reason: ApplicationErrorCode.OFFER_EXPIRED,
@@ -170,11 +176,8 @@ export class ApplicationService {
       });
     }
 
-    // Check if the publication is open and has not expired
-    if (
-      !OPEN_PUBLICATION_STATUSES.includes(publication.status) ||
-      (publication.ending_date && new Date(publication.ending_date) < new Date())
-    ) {
+    // Check if the publication is open and has not started/expired
+    if (this.isOfferUnavailable(publication)) {
       throw new BadRequestException({
         code: ApplicationErrorCode.OFFER_EXPIRED,
         message: 'Cette offre a déjà expiré',
