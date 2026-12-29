@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { google, drive_v3 } from 'googleapis';
+import { drive, drive_v3 } from '@googleapis/drive';
+import { OAuth2Client } from 'google-auth-library';
 import { Readable } from 'stream';
 
 import { processProfilePicture } from '@/common/utils/image-processor.util';
@@ -15,10 +16,10 @@ export class DriveService {
     const redirectUri = this.configService.get<string>('GOOGLE_DRIVE_REDIRECT_URI');
     const refreshToken = this.configService.get<string>('GOOGLE_DRIVE_REFRESH_TOKEN');
 
-    const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+    const oauth2Client = new OAuth2Client(clientId, clientSecret, redirectUri);
     oauth2Client.setCredentials({ refresh_token: refreshToken });
 
-    this.driveClient = google.drive({ version: 'v3', auth: oauth2Client });
+    this.driveClient = drive({ version: 'v3', auth: oauth2Client });
   }
 
   async uploadImage(

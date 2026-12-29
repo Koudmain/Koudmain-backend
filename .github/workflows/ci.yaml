@@ -52,8 +52,8 @@ jobs:
       postgres:
         image: postgis/postgis:16-3.5-alpine
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres-user
+          POSTGRES_PASSWORD: postgres-password
           POSTGRES_DB: koudmain_test
         ports:
           - 5432:5432
@@ -65,7 +65,7 @@ jobs:
       redis:
         image: redis:7-alpine
         env:
-          REDIS_PASSWORD: redispassword
+          REDIS_PASSWORD: redis-password
         ports:
           - 6379:6379
         options: >-
@@ -77,15 +77,15 @@ jobs:
     env:
       NODE_ENV: test
       # Postgres database configuration for E2E tests
-      DB_TEST_USER: postgres
-      DB_TEST_PASSWORD: postgres
+      DB_TEST_USER: postgres-user
+      DB_TEST_PASSWORD: postgres-password
       DB_TEST_NAME: koudmain_test
       DB_TEST_HOST: localhost
       DB_TEST_DOCKER_PORT: 5432
       # Redis configuration for E2E tests
       REDIS_HOST: localhost
       REDIS_PORT: 6379
-      REDIS_PASSWORD: redispassword
+      REDIS_PASSWORD: redis-password
       REDIS_DB: 0
       # JWT configuration for E2E tests
       JWT_ACCESS_SECRET: test-access-secret
